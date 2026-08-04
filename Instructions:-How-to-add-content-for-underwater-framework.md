@@ -17,7 +17,7 @@ and this page has a bug - please report it.
 - **Pawns and gear**
   - [1. Apparel: oxygen and pressure protection](#1-apparel-oxygen-and-pressure-protection)
   - [2. Matched apparel sets](#2-matched-apparel-sets)
-    - [2a. Legacy: the protection mod extensions](#2a-legacy-the-protection-mod-extensions)
+    - [2a. The diver light](#2a-the-diver-light)
   - [3. Genes](#3-genes)
   - [4. Races and animals: naturally aquatic](#4-races-and-animals-naturally-aquatic)
   - [5. Custom depth hazards](#5-custom-depth-hazards)
@@ -57,8 +57,9 @@ always write the fully qualified name in the `Class` attribute:
 
 ```xml
 <modExtensions>
-  <li Class="horizons.deepsea.Core.ModExtensions.ApparelGivenOxygenExtension">
-    <oxygenProtection>0.75</oxygenProtection>
+  <li Class="horizons.deepsea.Core.ModExtensions.ApparelSetBonusExtension">
+    <requiredCompanionDefName>MyMod_HardsuitHelmet</requiredCompanionDefName>
+    <oxygenProtection>1.0</oxygenProtection>
   </li>
 </modExtensions>
 ```
@@ -130,7 +131,8 @@ against, and the depths the oceanic elevator tiers are aligned to.
 | Stop the drowning hediff in a flooded room | nothing extra - it reads those two stats, see [section 1](#1-apparel-oxygen-and-pressure-protection) |
 | Suit + helmet only work together | `ApparelSetBonusExtension` on the body piece |
 | Same, without an extension | split the values across the pieces the way vanilla splits the vacsuit |
-| Legacy protection extensions | `ApparelGivenOxygenExtension`, `ApparelAntiPressureExtension`, `GeneUnderwaterExtension`, `RaceUnderwaterExtension` - all still honoured |
+| Your dive gear lights the seafloor | nothing - sealing gear lights up by itself, see [section 2a](#2a-the-diver-light) |
+| Change or suppress that light | `DiverLightExtension` on the apparel |
 | Your own depth-scaled hediff | `HediffUnderwaterHazardExtension` on the HediffDef |
 | Register animals in a zone (bulk) | `HDS_BiomeContentDef`, or `HDS_ZoneAnimalDef` for animals only |
 | Register one animal from its own def | `AnimalSpawnExtension` on the PawnKindDef |
@@ -233,11 +235,14 @@ without HDS being involved.
   helmet 0.69, so only the pair reaches 1.0 and half a suit is honestly half a suit. HDS's own kit
   does the same: dive suit 0.50, helmet 0.30, portable oxygen tank 0.75. If you want a hard "only
   with the matching helmet" gate instead, see [section 2](#2-matched-apparel-sets).
-- **The legacy mod extensions add on top** of the stat total, they do not replace it - see
-  [section 2a](#2a-legacy-the-protection-mod-extensions). Declaring both on one def means you own
-  the arithmetic.
-- **Broken apparel (0 hit points) contributes nothing.** Note that this applies to the extension
-  channel; vanilla applies `equippedStatOffsets` regardless of hit points.
+- **There is no second channel.** HDS used to accept `ApparelGivenOxygenExtension`,
+  `ApparelAntiPressureExtension`, `GeneUnderwaterExtension` and `RaceUnderwaterExtension` as a
+  parallel way to declare the same two numbers. All four are gone; the two stats are the only
+  input. If you have a def carrying one of them, move the value into the field from the table
+  above.
+- **Broken apparel (0 hit points) still applies its `equippedStatOffsets`** - that is vanilla's
+  rule for equipped stat offsets and HDS does not override it. Only `ApparelSetBonusExtension`
+  checks hit points.
 - **The result is clamped to 0-1** at the end.
 - **Vacsuits are covered by a shipped patch.** HDS patches `Apparel_Vacsuit` to 0.40 and
   `Apparel_VacsuitHelmet` to 0.60 of each protection, as plain `equippedStatOffsets` - so the pair
@@ -309,42 +314,70 @@ No shipped HDS kit uses it any more: the steampunk suit and helmet and the two p
 pieces were all converted to split `equippedStatOffsets`. The extension stays supported for kits
 that want the hard gate.
 
-### 2a. Legacy: the protection mod extensions
+---
 
-Before the stats existed, apparel and genes declared protection through mod extensions. **They
-still work and are not going away** - third-party defs use them, and they are the only way to
-express the conditional set bonus above. New defs should prefer the stats from
-[section 1](#1-apparel-oxygen-and-pressure-protection): the extensions are invisible in tooltips,
-invisible in the Character tab, and require a hard reference to this mod.
+### 2a. The diver light
+
+Deep maps are dark. A diver whose gear seals them carries a light that feeds the vanilla glow grid,
+so the seafloor around them reads as brightly lit as the patch under a surface aperture.
+
+**Your dive suit gets this for free.** If a pawn's worn apparel supplies at least `0.75`
+`HDS_OxygenSupply` **and** `0.75` `HDS_PressureResistance`, they light up - no extension, no
+reference to the HDS assembly. Half a kit stays dark, which is deliberate: the light is the reward
+for a finished outfit.
+
+Note the gate is what the pawn is **wearing**. A gene or a hediff that grants full protection does
+not light anything up - breathing water is not the same as carrying a lamp.
+
+Use `DiverLightExtension` when you want to change that light or opt out of it:
 
 ```xml
-<modExtensions>
-  <li Class="horizons.deepsea.Core.ModExtensions.ApparelGivenOxygenExtension">
-    <providesOxygen>true</providesOxygen>      <!-- master switch, default true -->
-    <oxygenProtection>0.60</oxygenProtection>  <!-- default 1.0 -->
-  </li>
-  <li Class="horizons.deepsea.Core.ModExtensions.ApparelAntiPressureExtension">
-    <providesPressureProtection>true</providesPressureProtection>
-    <pressureProtection>0.25</pressureProtection>
-  </li>
-</modExtensions>
+<ThingDef ParentName="ApparelMakeableBase">
+  <defName>MyMod_HardsuitHelmet</defName>
+  <modExtensions>
+    <li Class="horizons.deepsea.Core.ModExtensions.DiverLightExtension">
+      <glowRadius>14</glowRadius>
+      <overlightRadius>5</overlightRadius>
+      <glowColor>(190,225,255,0)</glowColor>
+    </li>
+  </modExtensions>
+</ThingDef>
 ```
 
-The extension channel and the stat channel are **added together**. A def that declares both gets
-the sum, so do not mirror the same value in both places expecting it to be read once.
+| Field | Default | Meaning |
+|---|---|---|
+| `emitsLight` | `true` | `false` turns the light off for the whole outfit, overriding every other worn piece and the automatic gate above. The opt-out for gear that seals and is meant to stay dark. |
+| `requiresSealedGear` | `true` | The lamp only burns while the wearer's worn apparel actually seals them. Set `false` for a headlamp or hand lantern that lights regardless. |
+| `glowRadius` | *(def default, 9)* | Glow radius in cells. Negative keeps the default. |
+| `overlightRadius` | *(def default, 3)* | Fully-lit core radius in cells. Negative keeps the default. |
+| `glowColor` | *(def default, warm near-white)* | Written like any glower def: `(255,244,210,0)`. Left out keeps the default. |
+
+Put it on the piece that carries the lamp - both HDS helmets declare it, their suits do not. When
+several worn pieces declare a light, the largest radius wins; wearing a second lamp never makes a
+diver dimmer. Broken apparel (0 hit points) contributes nothing, same as on the protection side.
+
+The defaults live on the `HDS_DiverLightGlower` ThingDef, so a patch to that def retunes every diver
+light that does not override the value itself.
 
 ---
 
 ## 3. Genes
 
+> **Biotech only.** Genes are a Biotech feature end to end, so put
+> `MayRequire="Ludeon.RimWorld.Biotech"` on every `GeneDef` and `GeneCategoryDef` you ship - on
+> the def, or on a `PatchOperation` wrapping the file. Without it the def loads into a database
+> that nothing without the expansion ever reads. HDS's own gene carries the attribute for the same
+> reason, and nothing in HDS breaks when it is absent: the protection numbers travel through the
+> `HDS_OxygenSupply` / `HDS_PressureResistance` stats, not through the gene.
+
 A gene declares protection the same way vanilla's vacuum genes do - `statOffsets`, no extension,
 no code:
 
 ```xml
-<GeneDef>
+<GeneDef MayRequire="Ludeon.RimWorld.Biotech">
   <defName>MyMod_Gillfolk</defName>
   <exclusionTags>
-    <li>HDS_SubmergeResistance</li>
+    <li>HDS_AbyssalAdaptation</li>
   </exclusionTags>
   <statOffsets>
     <HDS_OxygenSupply MayRequire="horizons.deepsea">0.60</HDS_OxygenSupply>
@@ -357,19 +390,23 @@ RimWorld renders `statOffsets` itself, so the numbers appear in the gene tooltip
 editor and in the pawn's Character tab without HDS doing anything. A gene whose effect lives in
 code instead shows an empty tooltip and teaches the player nothing.
 
-That is exactly how HDS's own gene is built. It ships one, `HDS_Gene_SubmergeResistance`
+That is exactly how HDS's own gene is built. It ships one, `HDS_Gene_AbyssalAdaptation`
 (label "abyssal adaptation"), at 1.0 on both stats and with no code behind it - so a gene you
-write by hand is treated identically. Share its `HDS_SubmergeResistance` exclusion tag if yours is
+write by hand is treated identically. Share its `HDS_AbyssalAdaptation` exclusion tag if yours is
 a spectrum variant that should not stack with it, the way `VacuumResistance_Partial` and
 `VacuumResistance_Total` share theirs.
 
-`HDS_Gene_AbyssalAdaptation` was removed - it was the same adaptation one notch further along,
-held apart only by a prerequisite. Saves and xenotypes naming it are redirected to
-`HDS_Gene_SubmergeResistance` on load.
+`HDS_Gene_SubmergeResistance` was removed - it was the same adaptation at half effect, and the
+abyssal gene required it as a prerequisite, so the pair read as two genes for one idea. Saves and
+xenotypes naming it are redirected to `HDS_Gene_AbyssalAdaptation` on load. Its exclusion tag
+`HDS_SubmergeResistance` is still listed on the surviving gene alongside the current one, because
+tags are plain strings that no back-compatibility pass rewrites - a gene of yours written against
+the old tag keeps excluding correctly, but use `HDS_AbyssalAdaptation` in anything new.
 
-The older `GeneUnderwaterExtension` still works, with `oxygenProtection` and `pressureProtection`
-defaulting to `0`. Across multiple genes the highest extension value per hazard wins, and that
-acts as a floor which the stat total then adds to.
+`GeneUnderwaterExtension` was the older way to say this and has been removed. If you carried one,
+move its `oxygenProtection` / `pressureProtection` into `statOffsets` under the two stat names -
+and note the combination rule changed with it: the extension took the best value across genes,
+`statOffsets` sum. A gene meant to lift a 0.50 species to 0.75 declares `0.25` now, not `0.75`.
 
 ---
 
@@ -377,8 +414,8 @@ acts as a floor which the stat total then adds to.
 
 Goes on the **race ThingDef**, not on a PawnKindDef. Works for humanlikes and animals alike.
 
-The plain way is `statBases`, which is how vanilla makes insects immune to vacuum. No extension,
-and the species' resistance is visible in its info card:
+It is `statBases`, which is how vanilla makes insects immune to vacuum. No extension, and the
+species' resistance is visible in its info card:
 
 ```xml
 <ThingDef ParentName="AnimalThingBase">
@@ -390,30 +427,15 @@ and the species' resistance is visible in its info card:
 </ThingDef>
 ```
 
-`RaceUnderwaterExtension` does the same job and stays supported. Prefer it only if you want the
-`isAquatic` master switch, which some other HDS checks read as "this species belongs in water":
+**`HDS_OxygenSupply` at `1.0` is also the "this species belongs in water" declaration.** A species
+that supplies itself with all of its own air breathes water, so HDS treats it as naturally aquatic:
+the hazard tick skips it entirely, and the "aquatic animals only breed in water" rule applies to it.
+There is no separate switch to set. Anything below `1.0` is a species that copes in the shallows and
+is in trouble deeper down, which is what a partial value is for.
 
-```xml
-<ThingDef ParentName="AnimalThingBase">
-  <defName>MyMod_ReefEel</defName>
-  <modExtensions>
-    <li Class="horizons.deepsea.Core.ModExtensions.RaceUnderwaterExtension">
-      <isAquatic>true</isAquatic>
-      <oxygenProtection>1.0</oxygenProtection>
-      <pressureProtection>0.50</pressureProtection>
-    </li>
-  </modExtensions>
-</ThingDef>
-```
-
-| Field | Default | Meaning |
-|---|---|---|
-| `isAquatic` | `true` | Must be true or the values are ignored entirely. |
-| `oxygenProtection` | `1.0` | Species-level hypoxia protection. |
-| `pressureProtection` | `1.0` | Species-level pressure protection. |
-
-Do not declare both channels for the same species unless you mean the sum: the extension sets a
-floor and `statBases` adds to it.
+`RaceUnderwaterExtension`, with its `isAquatic` / `oxygenProtection` / `pressureProtection` fields,
+was the older way to say all of this and has been removed. Move the two numbers into `statBases`;
+`isAquatic` needs no replacement, since full oxygen now carries that meaning by itself.
 
 > **This does not decide where the species spawns.** Where an animal appears is decided purely by
 > the zone registration in [section 6](#6-animals-registering-spawns). The two values here decide
@@ -424,7 +446,7 @@ floor and `statBases` adds to it.
 > **You often do not need this for animals.** Any animal registered through
 > [section 6](#6-animals-registering-spawns) is added to an internal survival whitelist, because
 > `WeightedAnimal.aquatic` defaults to `true`. Set `<aquatic>false</aquatic>` on the entry if you
-> deliberately want a land animal that suffocates. Add `RaceUnderwaterExtension` when you want the
+> deliberately want a land animal that suffocates. Declare the stats above when you want the
 > species to survive underwater *without* being registered as a spawner, or when you deliberately
 > want a fragile species that can be hurt by depth.
 
@@ -470,9 +492,29 @@ belongs in your HediffDef stages or your own code.
 | `maxSeverityDepth` | `200` | Depth at which `maxSeverity` is reached. |
 | `maxSeverity` | `1.0` | Hard cap regardless of depth. |
 | `protectionSource` | `None` | `None`, `Oxygen` or `Pressure`. Chooses which of the two protection pools reduces it. |
+| `individualSensitivity` | `1~1` | Per-pawn susceptibility, rolled once from the pawn id and the hediff and stable for that pawn's life. Scales both the rate and the cap. |
+| `invertProtection` | `false` | Flips `protectionSource` from mitigation into cause: the gear that would protect is what drives the hazard instead. |
 
 Use the zone anchor depths from [the zone table](#zone-relative-depth-values) when picking
 thresholds. The example above starts in the Twilight zone and peaks at Midnight.
+
+### `severityPerCheck` is a net rate
+
+Give your hediff a `HediffCompProperties_SeverityPerDay` with a negative rate: that is how a pawn
+who leaves the depth band recovers, and HDS has no separate recovery number of its own.
+
+**It does not eat into `severityPerCheck`.** While the pawn is exposed HDS adds your declared
+`severityPerDay` back on top, so what you wrote is what accrues. Do not pre-compensate for it.
+
+That matters most with `individualSensitivity`, because sensitivity scales the accumulation and
+nothing scales the recovery. If the two rates were left to fight, a sensitivity range would not
+scale the hazard - it would flip the sign of the net rate partway through the range, and the
+resistant end of your roster would never accumulate anything at all.
+
+Severity **above** the current depth's cap is left to your `severityPerDay` to walk down rather
+than being clamped, so a pawn ascending out of deep water carries the illness up with them instead
+of losing it the instant the new map loads. A hediff with no `severityPerDay` comp is clamped
+instead - there would otherwise be nothing to bring it back down.
 
 ### 5a. Mechanoids: depth limits
 
@@ -659,9 +701,11 @@ For a foreign mod's animal, add the extension by patch and gate the whole operat
 If the target def has no `<modExtensions>` node yet, use `PatchOperationAddModExtension` instead of
 `PatchOperationAdd`. HDS's own `Patches/HDS_VacsuitOxygen.xml` is a working example of that form.
 
-HDS ships ready-made cross-mod registrations under
-`Mod/HorizonsDeepsea/Defs/API_OtherModDefsToImport_ForRelease/` for several fish mods. Read
-`CrossMod_AnimalSpawn_Template.xml` there for a full worked example.
+HDS ships ready-made cross-mod registrations for several fish mods, one folder per target mod
+under `Mod/HorizonsDeepsea/Mods/`. Each of those folders is only read when its mod is active -
+see `Mod/HorizonsDeepsea/loadFolders.xml`, which is also where you add your own. Read
+`Mod/HorizonsDeepsea/Mods/_TEMPLATE_CrossMod_AnimalSpawn.xml` for a full worked example; it sits
+directly in `Mods/`, which is never loaded, so the template itself registers nothing.
 
 ### How many spawn: nothing here, by design
 
@@ -745,8 +789,11 @@ correction to vanilla's ongoing target.
 
 Vanilla's growth-season test (`PlantUtility.GrowthSeasonNow`) reads the **current** temperature of
 the cell against the plant's `minGrowthTemperature` / `maxGrowthTemperature`, so a zone on
-`constantOutdoorTemperature` passes it on its own and needs no patch. What that means in practice:
-Sunlight sits at 18 degrees and Twilight at 8, so plants regrow there, while the temperature is not
+`constantOutdoorTemperature` passes it on its own and needs no patch. That value is not authored in
+the BiomeDef XML: the zone ladder in `HDS_EnvironmentConfig` is stamped onto every zone biome at
+startup (`OceanZoneUtility.ApplyZoneTemperaturesToBiomeDefs`), so the map, the world tile and the
+`GameCondition_Underwater` offset can only ever state one temperature. What that means in practice:
+Sunlight sits at 20 degrees and Twilight at 8, so plants regrow there, while the temperature is not
 actually constant either - a Cold Current drives the map to -20 degrees and a Hot Current the other
 way. Under those events growth stops, plants go leafless and the ones flagged `dieIfLeafless` die,
 exactly as on the surface.
@@ -1051,7 +1098,7 @@ Attach to the **zone BiomeDef** (usually by patch, since you do not own it):
 
 ```xml
 <Operation Class="PatchOperationAddModExtension" MayRequire="horizons.deepsea">
-  <xpath>/Defs/BiomeDef[defName="HDS_Underwater_Twilight"]</xpath>
+  <xpath>Defs/BiomeDef[defName="HDS_Underwater_Twilight"]</xpath>
   <value>
     <li Class="horizons.deepsea.Core.ModExtensions.HDS_DeepLandmarkConfigExtension">
       <spawnChance>0.15</spawnChance>
@@ -1062,7 +1109,6 @@ Attach to the **zone BiomeDef** (usually by patch, since you do not own it):
           <weight>1.0</weight>
           <minCount>2</minCount>
           <maxCount>5</maxCount>
-          <requiresOdyssey>false</requiresOdyssey>
         </li>
       </landmarks>
     </li>
@@ -1077,7 +1123,6 @@ Attach to the **zone BiomeDef** (usually by patch, since you do not own it):
 | `landmarks` `>` `thingDefName` | *(required)* | ThingDef to spawn. Missing defs are skipped with a dev log line. |
 | `landmarks` `>` `weight` | `1.0` | Relative selection weight. |
 | `landmarks` `>` `minCount` / `maxCount` | `1` / `1` | Cluster size range. |
-| `landmarks` `>` `requiresOdyssey` | `false` | Skip when Odyssey is not active. |
 
 > There is **no** `HDS_DeepLandmarkConfigDef` Def type. Older documentation described one; it never
 > existed. This extension is the only landmark API.
@@ -1382,10 +1427,17 @@ the power-source refusal reports `HDS.Building.PowerSourceBanned` instead.
 | Field | Default | Meaning |
 |---|---|---|
 | `allowOutdoors` | `true` | Placeable outdoors on underwater maps. Also overrides the built-in ban on solar, wind and water power sources, which is how you ship a working tidal generator. |
-| `immuneToWaterDamage` | `true` | Never takes water-exposure damage, even when made of wood. |
+| `immuneToWaterDamage` | `true` | Never takes water-exposure damage, even when made of wood. Covers the short circuit too. |
+| `immuneToShortCircuit` | `false` | Never short-circuits in water, but still erodes. Only useful when `immuneToWaterDamage` is `false` - sealed electrics that are meant to corrode down here, just not to arc. |
 | `sealedDoor` | `false` | Doors only. Treats the door as a permanently watertight bulkhead for the flood simulation, so a pawn walking through does not suspend the bilge pump. Leave `false` for ordinary water-resistant doors. |
 
 The mere presence of the extension opts in, since both main fields default to `true`.
+
+Without an opt-out, anything of yours that is standing in water and **carrying current** shorts
+out: cables, batteries, generators, and consumers while they are actually drawing. Membership is
+read off your comps (`CompPowerTransmitter` / `CompProperties_Battery` / `CompPowerPlant` and their
+subclasses, or negative `PowerConsumption`), never off a def list, so you do not have to register
+anything. Nothing shorts on a dead net - if the power is out, your building just sits there.
 
 ### Allowing someone else's building outdoors
 
@@ -1394,7 +1446,7 @@ shape from `Patches/HDS_OutdoorBuildings.xml`:
 
 ```xml
 <Operation Class="PatchOperationAddModExtension" MayRequire="Author.TheirMod">
-  <xpath>/Defs/ThingDef[defName="TheirMod_ObservationBuoy"]</xpath>
+  <xpath>Defs/ThingDef[defName="TheirMod_ObservationBuoy"]</xpath>
   <value>
     <li Class="horizons.deepsea.Core.ModExtensions.BuildingResistWaterExtension">
       <allowOutdoors>true</allowOutdoors>
@@ -1527,11 +1579,10 @@ def joins the pool that raiders, map-generated site pawns and the Ideology ritua
 ```
 
 A set is always applied whole - that is what listing the pieces together means. Protection comes from
-the pieces' own `ApparelGivenOxygenExtension`, `ApparelAntiPressureExtension` and
-`ApparelSetBonusExtension`, exactly as it does when a colonist crafts and wears them; the set def only
-says which pieces belong together.
+the pieces' own `equippedStatOffsets` and `ApparelSetBonusExtension`, exactly as it does when a
+colonist crafts and wears them; the set def only says which pieces belong together.
 
-`fullProtection` is checked, not trusted. At startup the def adds up its pieces' extensions and, if
+`fullProtection` is checked, not trusted. At startup the def adds up its pieces and, if
 they do not reach 1.0 oxygen and 1.0 pressure, reports a config error naming the actual numbers.
 Only full-protection sets are ever handed to a pawn, so a kit that quietly falls short would
 otherwise mean a suffocating raider and no clue why.
@@ -1558,6 +1609,13 @@ whitelisted:
 
 Entries are plain defNames compared as strings, so a typo is ignored without any log line - check
 yours against the actual `IncidentDef`.
+
+**Why strings and not a typed `List<IncidentDef>`?** Because a typed field makes RimWorld resolve
+the reference while defs load, and an entry naming a def nobody has installed then becomes a red
+cross-reference error that breaks the whole list. Whitelisting content from a mod your player may or
+may not be running is the normal case here, so an unmatched entry has to be a no-op instead. That is
+the trade: you can safely name any def from any mod, and in exchange nothing warns you about a typo.
+Every HDS whitelist and content table works this way.
 
 An entry can also be written in long form, to gate it by depth or to lift a biome restriction:
 
@@ -1595,7 +1653,7 @@ its pawns in on foot, vanilla logs `could not find a legal arrival mode, current
 and nobody arrives. The gate for this is vanilla's own, on the `QuestScriptDef`:
 
 ```xml
-<Operation Class="PatchOperationAdd" MayRequire="Ludeon.RimWorld.Odyssey">
+<Operation Class="PatchOperationAdd" MayRequire="horizons.deepsea">
   <xpath>Defs/QuestScriptDef[defName="MyMod_BeggarsAtTheGate"]</xpath>
   <value>
     <layerBlacklist>
@@ -1606,7 +1664,7 @@ and nobody arrives. The gate for this is vanilla's own, on the `QuestScriptDef`:
 ```
 
 It is checked before the quest is ever offered. HDS ships this for `Beggars`; see
-`Patches/HDS_QuestLayerBlacklist.xml`. Anything unlisted is caught at the last moment by
+`DLC/Ideology/Patches/HDS_QuestLayerBlacklist.xml`. Anything unlisted is caught at the last moment by
 `Patch_QuestPawnsArriveUnderwater`, which ends the quest quietly instead of letting it error and
 logs which quest it was - if that line names yours, it belongs in the blacklist above. Quests that
 bring their pawns in by drop pod, shuttle or site are never touched.
@@ -1839,7 +1897,7 @@ read:
 
 ```xml
 <Operation Class="PatchOperationReplace" MayRequire="horizons.deepsea">
-  <xpath>/Defs/HDS_MapSizeConfigDef[defName="HDS_MapSizeConfig"]/depthSizeHadal</xpath>
+  <xpath>Defs/HDS_MapSizeConfigDef[defName="HDS_MapSizeConfig"]/depthSizeHadal</xpath>
   <value><depthSizeHadal>100</depthSizeHadal></value>
 </Operation>
 ```
@@ -1893,13 +1951,13 @@ in `horizons.deepsea.Core.ModExtensions`; the event ones are in `horizons.deepse
 A typo there fails silently in RimWorld.
 
 **My animal spawns but dies immediately**
-It is registered but not survivable. Either the entry has `<aquatic>false</aquatic>`, or the race
-carries a `RaceUnderwaterExtension` whose `pressureProtection` leaves it taking hazard damage at
-that depth. Registration decides *where* it spawns, the extension decides whether it survives
-there. See [section 4](#4-races-and-animals-naturally-aquatic).
+It is registered but not survivable. Either the entry has `<aquatic>false</aquatic>`, or the race's
+`HDS_PressureResistance` leaves it taking hazard damage at that depth. Registration decides *where*
+it spawns, the two stats decide whether it survives there. See
+[section 4](#4-races-and-animals-naturally-aquatic).
 
 **My animal never spawns**
-It survives but is not registered. `RaceUnderwaterExtension` alone does not register anything; you
+It survives but is not registered. Stats on the race def register nothing; you
 need [section 6](#6-animals-registering-spawns).
 
 **My terrain never appears**
