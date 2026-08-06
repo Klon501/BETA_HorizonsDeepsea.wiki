@@ -9,6 +9,49 @@ Copy a recipe, change the defNames, done.
 - HDS does not have to be installed: unknown `modExtensions` are ignored by RimWorld.
   See [Soft dependency](#soft-dependency).
 
+## About the examples
+
+Every example on this page is from one imaginary mod, so the defNames fit together and you can see
+what refers to what:
+
+| | |
+|---|---|
+| Mod name | **Abyssal Frontier** |
+| Package ID | `yourname.abyssalfrontier` |
+| Def prefix | `AF_` |
+| Textures folder | `Textures/AbyssalFrontier/` |
+
+Two other mods appear where a cross-mod patch is being shown: **Deepwater Fish**
+(`nessie.deepwaterfish`, prefix `DWF_`) and **HabTech** (`orbital.habtech`, prefix `HT_`).
+Neither is real - substitute the mod you are actually patching.
+
+**Examples show the HDS-specific parts only.** Ordinary RimWorld fields - `graphicData`, `statBases`,
+`costList`, `race` and so on - are left out and marked with a comment. Write those the way you
+always do; this page does not restate vanilla.
+
+## Field types
+
+Every field table below has a **Type** column. Two of them behave differently and it matters:
+
+| Type | Written as | If the def does not exist |
+|---|---|---|
+| `string` (defName) | `<animal>AF_Cod</animal>` | **silently ignored**, no log line. Safe to name content from mods that may not be installed |
+| A def reference (`ThoughtDef`, `LetterDef`, ...) | same XML, but resolved at load | **red error**, and it can break the surrounding list. Only name defs you know are there |
+
+Almost everything HDS takes is a `string`. The typed exceptions are marked in the tables.
+
+The rest are vanilla XML types:
+
+| Type | Written as | Note |
+|---|---|---|
+| `float` / `int` / `bool` | `0.75`, `4`, `true` | |
+| `IntRange` / `FloatRange` | `3~6`, `0.8~1.2` | tilde, not a dash |
+| `ColorInt` | `(255,244,210,0)` | components **0 - 255** |
+| `Color` | `(0.9, 0.9, 1.0, 1.0)` | components **0.0 - 1.0**. Not the same as `ColorInt` |
+| `enum` | `Ocean`, `Industrial` | allowed values are listed per field |
+| `List<T>` | `<li>` children | |
+| `SimpleCurve` | `<li>(0, 1)</li>` points | |
+
 ---
 
 ## The five zones
@@ -22,6 +65,67 @@ Copy a recipe, change the defNames, done.
 | `HDS_Underwater_Hadal` | 6000 - 11000 m | **8000** | elevator tier 2 |
 
 That is the complete list. `HDS_Ocean_Crust` is the world-map sea-floor biome, not a playable zone - do not target it.
+
+---
+
+## First integration, end to end
+
+A fish that lives in the Twilight zone. No assembly, no patching of HDS. Three defs:
+
+1. **The race ThingDef** - your own animal. The two HDS stats in `statBases` decide whether it
+   *survives* underwater. `HDS_OxygenSupply` at 1.0 means "this species breathes water".
+2. **The PawnKindDef** - your own too, and the thing you register in step 3. Shoal size lives here
+   on `wildGroupSize`, not on the biome.
+3. **The `HDS_BiomeContentDef`** - the only HDS def of the three. It decides *where* the fish
+   spawns, and is merged with every other mod's def for the same biome.
+
+```xml
+<Defs>
+
+  <ThingDef ParentName="AnimalThingBase">
+    <defName>AF_LanternFish</defName>
+    <label>lanternfish</label>
+    <statBases>
+      <HDS_OxygenSupply MayRequire="horizons.deepsea">1.0</HDS_OxygenSupply>
+      <HDS_PressureResistance MayRequire="horizons.deepsea">1.0</HDS_PressureResistance>
+    </statBases>
+  </ThingDef>
+
+  <PawnKindDef ParentName="AnimalKindBase">
+    <defName>AF_LanternFish</defName>
+    <race>AF_LanternFish</race>
+    <ecoSystemWeight>0.1</ecoSystemWeight>
+    <wildGroupSize>6~14</wildGroupSize>
+  </PawnKindDef>
+
+  <HDS_BiomeContentDef>
+    <defName>AF_Content_Twilight</defName>
+    <biome>HDS_Underwater_Twilight</biome>
+    <animals>
+      <li>
+        <animal>AF_LanternFish</animal>
+        <commonality>2.0</commonality>
+        <schooling>true</schooling>
+      </li>
+    </animals>
+  </HDS_BiomeContentDef>
+
+</Defs>
+```
+
+Result: lanternfish appear on Twilight-zone maps, school together, and can turn up as a Migrating
+Fish Swarm event.
+
+**The two halves are independent, and mixing them up is the most common mistake:**
+
+| | Decided by | If you skip it |
+|---|---|---|
+| Survives underwater | the two **stats** on the race ThingDef (step 1) | it spawns, then suffocates |
+| Spawns underwater | the **registration** (step 3) | it survives fine but never appears |
+
+For animals you can usually skip step 1 entirely: a registered animal gets survival thrown in, because
+`aquatic` defaults to `true`. Write the stats out when the species should also survive when it
+arrives some other way - tamed, hauled in by a caravan, wandering over from another zone.
 
 ---
 
@@ -49,7 +153,7 @@ That is the complete list. `HDS_Ocean_Crust` is the world-map sea-floor biome, n
 | Add plants / terrain / rocks / ores | [Plants, terrain, rocks, ores](#plants-terrain-rocks-ores) |
 | Make a plant a crop | [Underwater crops](#underwater-crops) |
 | Add diseases to a zone | [Diseases](#diseases) |
-| My terrain **is** water | [Declare a terrain as water](#declare-a-terrain-as-water) |
+| Keep HDS content off a terrain | [Keep HDS content off a terrain](#keep-hds-content-off-a-terrain) |
 | Spawn my things on a zone's maps | [Landmarks on a map](#landmarks-on-a-map) |
 | My landmark on the sea-floor globe | [Landmarks on the world map](#landmarks-on-the-world-map) |
 | Run my GenStep only on some tiles | [Gen steps: where they may run](#gen-steps-where-they-may-run) |
@@ -88,7 +192,8 @@ Other: [Patching a def you do not own](#patching-a-def-you-do-not-own) - [C# API
 
 ```xml
 <ThingDef ParentName="ApparelMakeableBase">
-  <defName>MyMod_RebreatherMask</defName>
+  <defName>AF_RebreatherMask</defName>
+  <label>rebreather mask</label>
   <equippedStatOffsets>
     <HDS_OxygenSupply MayRequire="horizons.deepsea">0.60</HDS_OxygenSupply>
     <HDS_PressureResistance MayRequire="horizons.deepsea">0.25</HDS_PressureResistance>
@@ -131,10 +236,10 @@ Only when half a kit must be worth **exactly nothing**. Put it on one piece (nor
 
 ```xml
 <ThingDef ParentName="ApparelMakeableBase">
-  <defName>MyMod_HardsuitBody</defName>
+  <defName>AF_HardsuitBody</defName>
   <modExtensions>
     <li Class="horizons.deepsea.Core.ModExtensions.ApparelSetBonusExtension">
-      <requiredCompanionDefName>MyMod_HardsuitHelmet</requiredCompanionDefName>
+      <requiredCompanionDefName>AF_HardsuitHelmet</requiredCompanionDefName>
       <oxygenProtection>1.0</oxygenProtection>
       <pressureProtection>1.0</pressureProtection>
     </li>
@@ -142,11 +247,11 @@ Only when half a kit must be worth **exactly nothing**. Put it on one piece (nor
 </ThingDef>
 ```
 
-| Field | Default | Meaning |
-|---|---|---|
-| `requiredCompanionDefName` | *(empty)* | defName of the apparel that must also be worn |
-| `oxygenProtection` | `1.0` | added once the set is complete |
-| `pressureProtection` | `1.0` | added once the set is complete |
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `requiredCompanionDefName` | `string` | *(empty)* | defName of the apparel that must also be worn |
+| `oxygenProtection` | `float` | `1.0` | added once the set is complete |
+| `pressureProtection` | `float` | `1.0` | added once the set is complete |
 
 **Gotchas**
 
@@ -164,7 +269,7 @@ To retune or opt out:
 
 ```xml
 <ThingDef ParentName="ApparelMakeableBase">
-  <defName>MyMod_HardsuitHelmet</defName>
+  <defName>AF_HardsuitHelmet</defName>
   <modExtensions>
     <li Class="horizons.deepsea.Core.ModExtensions.DiverLightExtension">
       <glowRadius>14</glowRadius>
@@ -175,13 +280,13 @@ To retune or opt out:
 </ThingDef>
 ```
 
-| Field | Default | Meaning |
-|---|---|---|
-| `emitsLight` | `true` | `false` kills the light for the **whole outfit**, overriding every other piece |
-| `requiresSealedGear` | `true` | `false` = headlamp that burns regardless of sealing |
-| `glowRadius` | 9 | cells. Negative keeps the default |
-| `overlightRadius` | 3 | fully-lit core, cells. Negative keeps the default |
-| `glowColor` | warm near-white | `(255,244,210,0)` |
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `emitsLight` | `bool` | `true` | `false` kills the light for the **whole outfit**, overriding every other piece |
+| `requiresSealedGear` | `bool` | `true` | `false` = headlamp that burns regardless of sealing |
+| `glowRadius` | `float` | `-1` (= def default 9) | cells. Any negative value keeps the default |
+| `overlightRadius` | `float` | `-1` (= def default 3) | fully-lit core, cells. Any negative value keeps the default |
+| `glowColor` | `ColorInt` | *(unset = def default, warm near-white)* | **0 - 255** components, `(255,244,210,0)` |
 
 **Gotchas**
 
@@ -196,9 +301,15 @@ To retune or opt out:
 
 > **Biotech only.** Put `MayRequire="Ludeon.RimWorld.Biotech"` on every `GeneDef` / `GeneCategoryDef`.
 
+The `exclusionTags` entry is shared with HDS's own two genes, so yours replaces them instead of
+stacking with them.
+
 ```xml
 <GeneDef MayRequire="Ludeon.RimWorld.Biotech">
-  <defName>MyMod_Gillfolk</defName>
+  <defName>AF_Gillfolk</defName>
+  <label>gillfolk</label>
+  <biostatCpx>2</biostatCpx>
+  <biostatMet>-2</biostatMet>
   <exclusionTags>
     <li>HDS_AbyssalAdaptation</li>
   </exclusionTags>
@@ -208,6 +319,9 @@ To retune or opt out:
   </statOffsets>
 </GeneDef>
 ```
+
+At 0.60 / 0.40 a gillfolk pawn cannot dive unaided - they still want a helmet or half a kit on top,
+the same way a partially vacuum-resistant pawn still wants a suit in space.
 
 Balance against the two shipped genes:
 
@@ -231,13 +345,17 @@ Goes on the **race ThingDef**, never on a PawnKindDef. Works for humanlikes and 
 
 ```xml
 <ThingDef ParentName="AnimalThingBase">
-  <defName>MyMod_ReefEel</defName>
+  <defName>AF_ReefEel</defName>
+  <label>reef eel</label>
   <statBases>
     <HDS_OxygenSupply MayRequire="horizons.deepsea">1.0</HDS_OxygenSupply>
     <HDS_PressureResistance MayRequire="horizons.deepsea">0.50</HDS_PressureResistance>
   </statBases>
 </ThingDef>
 ```
+
+Full oxygen means it breathes water; 0.50 pressure means it is fine on the reef and hurt in the
+deep.
 
 **`HDS_OxygenSupply` at exactly `1.0` on the def = "this species belongs in water".** There is no separate aquatic flag. Below 1.0 = copes in the shallows, suffers deeper.
 
@@ -254,17 +372,22 @@ Goes on the **race ThingDef**, never on a PawnKindDef. Works for humanlikes and 
 
 Any HediffDef can be depth-scaled. HDS applies, scales and removes severity every ~250 ticks; stages are yours.
 
+HDS drives `severity`. Your `stages` decide what each severity level does - ordinary RimWorld. The
+`HediffCompProperties_SeverityPerDay` comp is **required**: HDS has no recovery rate of its own, so
+without it the hediff never heals.
+
 ```xml
 <HediffDef>
-  <defName>MyMod_NitrogenNarcosis</defName>
+  <defName>AF_NitrogenNarcosis</defName>
+  <label>nitrogen narcosis</label>
   <hediffClass>HediffWithComps</hediffClass>
   <isBad>true</isBad>
-  <stages> <!-- your stages --> </stages>
   <comps>
     <li Class="HediffCompProperties_SeverityPerDay">
-      <severityPerDay>-0.5</severityPerDay>   <!-- recovery, see gotchas -->
+      <severityPerDay>-0.50</severityPerDay>
     </li>
   </comps>
+
   <modExtensions>
     <li Class="horizons.deepsea.Core.ModExtensions.HediffUnderwaterHazardExtension">
       <depthThreshold>600</depthThreshold>
@@ -277,15 +400,20 @@ Any HediffDef can be depth-scaled. HDS applies, scales and removes severity ever
 </HediffDef>
 ```
 
-| Field | Default | Meaning |
-|---|---|---|
-| `depthThreshold` | `0` | metres before it activates. Below it the hediff is removed |
-| `severityPerCheck` | `0.01` | added per check, scaled by `1 - protection`. Useful 0.005 - 0.05 |
-| `maxSeverityDepth` | `200` | depth at which `maxSeverity` is reached |
-| `maxSeverity` | `1.0` | hard cap regardless of depth |
-| `protectionSource` | `None` | `None` / `Oxygen` / `Pressure` |
-| `individualSensitivity` | `1~1` | per-pawn susceptibility, rolled once and stable for life. Scales rate **and** cap |
-| `invertProtection` | `false` | flips the protection into the **cause** of the hazard |
+What those numbers do: nothing above 600 m. Below it severity climbs by 0.012 per check, reduced by
+the diver's oxygen gear, and the climb tops out at 2500 m where it caps at 0.80 - so depth alone
+never reaches full severity. Back above 600 m the hediff is removed; otherwise `severityPerDay`
+walks it down.
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `depthThreshold` | `float` | `0` | metres before it activates. Below it the hediff is removed |
+| `severityPerCheck` | `float` | `0.01` | added per check, scaled by `1 - protection`. Useful 0.005 - 0.05 |
+| `maxSeverityDepth` | `float` | `200` | depth at which `maxSeverity` is reached |
+| `maxSeverity` | `float` | `1.0` | hard cap regardless of depth |
+| `protectionSource` | `enum` | `None` | `None` / `Oxygen` / `Pressure` |
+| `individualSensitivity` | `FloatRange` | `1~1` | per-pawn susceptibility, rolled once and stable for life. Scales rate **and** cap |
+| `invertProtection` | `bool` | `false` | flips the protection into the **cause** of the hazard |
 
 Use the [zone anchor depths](#the-five-zones) for thresholds. The example starts at Twilight, peaks at Midnight.
 
@@ -303,24 +431,27 @@ Mechs get neither hypoxia nor pressure - they get `HDS_MechHullCrush`, keyed on 
 
 ```xml
 <HDS_MechDepthRulesDef>
-  <defName>MyMod_MechDepth</defName>
+  <defName>AF_MechDepth</defName>
   <classes>
     <li>
       <label>my pressure-rated hauler</label>
-      <races><li>MyMod_DeepHauler</li></races>
+      <races>
+        <li>AF_DeepHauler</li>
+      </races>
       <maxDepthMeters>-1</maxDepthMeters>
     </li>
   </classes>
 </HDS_MechDepthRulesDef>
 ```
 
-| Field | Default | Meaning |
-|---|---|---|
-| `races` | empty | exact race defNames. Checked **before** `weightClass` |
-| `weightClass` | empty | defName of a `MechWeightClassDef`. Plain string, your own class works |
-| `maxDepthMeters` | `100` | depth survived in open water. `-1` = no limit |
-| `severityPerCheck` | `0.02` | severity per check per full `severityRampMeters` past the limit |
-| `severityRampMeters` | `500` | metres past the limit = one full dose. Larger = gentler |
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `label` | `string` | *(empty)* | shown in log lines only |
+| `races` | `List<string>` | empty | exact race defNames. Checked **before** `weightClass` |
+| `weightClass` | `string` | *(empty)* | defName of a `MechWeightClassDef`. Plain string, so your own class works |
+| `maxDepthMeters` | `float` | `100` | depth survived in open water. `-1` = no limit |
+| `severityPerCheck` | `float` | `0.02` | severity per check per full `severityRampMeters` past the limit |
+| `severityRampMeters` | `float` | `500` | metres past the limit = one full dose. Larger = gentler |
 
 **Where your mech lands if you do nothing** (resolution: race, then weight class, then catch-all):
 
@@ -346,18 +477,27 @@ No apparel defName is hardcoded in HDS. Every loaded set joins the pool raiders,
 
 ```xml
 <HDS_DiveGearSetDef>
-  <defName>MyMod_DiveKit</defName>
+  <defName>AF_DiveKit</defName>
   <label>my dive kit</label>
   <usableUnderwater>true</usableUnderwater>
   <fullProtection>true</fullProtection>
-  <minTechLevel>Industrial</minTechLevel>   <!-- optional -->
+  <minTechLevel>Industrial</minTechLevel>
   <selectionWeight>1.0</selectionWeight>
   <apparel>
-    <li>MyMod_Suit</li>
-    <li>MyMod_Helmet</li>
+    <li>AF_Suit</li>
+    <li>AF_Helmet</li>
   </apparel>
 </HDS_DiveGearSetDef>
 ```
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `apparel` | `List<string>` | empty | ThingDef defNames of the pieces |
+| `usableUnderwater` | `bool` | `true` | `false` parks the set here unused |
+| `fullProtection` | `bool` | `true` | claims the set reaches 1.0 / 1.0. Verified at startup, see below |
+| `selectionWeight` | `float` | `1.0` | relative weight in the pool |
+| `minTechLevel` | `enum TechLevel` | `Undefined` (= no bound) | `Neolithic`, `Medieval`, `Industrial`, `Spacer`, ... |
+| `maxTechLevel` | `enum TechLevel` | `Undefined` (= no bound) | upper bound, same values |
 
 **Gotchas**
 
@@ -379,21 +519,21 @@ Registering does two things: eligible for wildlife spawning in that zone, **and*
 ```xml
 <Defs>
   <HDS_BiomeContentDef>
-    <defName>MyMod_Content_Twilight</defName>
+    <defName>AF_Content_Twilight</defName>
     <biome>HDS_Underwater_Twilight</biome>
     <animals>
       <li>
-        <animal>MyMod_LanternFish</animal>
+        <animal>AF_LanternFish</animal>
         <commonality>2.0</commonality>
         <schooling>true</schooling>
       </li>
       <li>
-        <animal>MyMod_GulperEel</animal>
+        <animal>AF_GulperEel</animal>
         <commonality>0.4</commonality>
         <predator>true</predator>
       </li>
-      <li MayRequire="SomeAuthor.SomeFishMod">
-        <animal>OtherMod_Hatchetfish</animal>
+      <li MayRequire="nessie.deepwaterfish">
+        <animal>DWF_Hatchetfish</animal>
         <commonality>1.1</commonality>
       </li>
     </animals>
@@ -401,14 +541,19 @@ Registering does two things: eligible for wildlife spawning in that zone, **and*
 </Defs>
 ```
 
-| Field per `<li>` | Default | Meaning |
-|---|---|---|
-| `animal` | *(required)* | defName of the **PawnKindDef** |
-| `commonality` | `1.0` | relative spawn weight. Useful 0.1 - 3.0 |
-| `predator` | `false` | joins the **Predator Activity** pool |
-| `schooling` | `false` | joins the **Migrating Fish Swarm** pool |
-| `aquatic` | `true` | `false` = registered but suffocates |
-| `mayRequire` | *(empty)* | package ID, as a child element |
+| Field on the def | Type | Default | Meaning |
+|---|---|---|---|
+| `biome` | `string` | *(required)* | zone BiomeDef defName |
+| `animals` | `List<WeightedAnimal>` | empty | the entries below |
+
+| Field per `<li>` | Type | Default | Meaning |
+|---|---|---|---|
+| `animal` | `string` | *(required)* | defName of the **PawnKindDef** |
+| `commonality` | `float` | `1.0` | relative spawn weight. Useful 0.1 - 3.0 |
+| `predator` | `bool` | `false` | joins the **Predator Activity** pool |
+| `schooling` | `bool` | `false` | joins the **Migrating Fish Swarm** pool |
+| `aquatic` | `bool` | `true` | `false` = registered but suffocates |
+| `mayRequire` | `string` | *(empty)* | package ID, as a child element |
 
 > Only animals? `HDS_ZoneAnimalDef` is the slim version - same `biome`, same `animals`, nothing else. Both merge into the same pools.
 
@@ -416,16 +561,21 @@ Registering does two things: eligible for wildlife spawning in that zone, **and*
 
 ```xml
 <PawnKindDef>
-  <defName>MyMod_Clownfish</defName>
+  <defName>AF_Clownfish</defName>
   <modExtensions>
     <li Class="horizons.deepsea.Core.ModExtensions.AnimalSpawnExtension">
       <biomes>
-        <li><biome>HDS_Underwater_Sunlight</biome><commonality>2.0</commonality></li>
-        <li><biome>HDS_Underwater_Twilight</biome><commonality>0.5</commonality></li>
+        <li>
+          <biome>HDS_Underwater_Sunlight</biome>
+          <commonality>2.0</commonality>
+        </li>
+        <li>
+          <biome>HDS_Underwater_Twilight</biome>
+          <commonality>0.5</commonality>
+        </li>
       </biomes>
       <schooling>true</schooling>
       <predator>false</predator>
-      <!-- <requiredMod>Author.Mod</requiredMod> -->
     </li>
   </modExtensions>
 </PawnKindDef>
@@ -447,16 +597,16 @@ All four live in the same `HDS_BiomeContentDef`. Same def or separate defs, ever
 ```xml
 <Defs>
   <HDS_BiomeContentDef>
-    <defName>MyMod_Content_Sunlight_Flora</defName>
+    <defName>AF_Content_Sunlight_Flora</defName>
     <biome>HDS_Underwater_Sunlight</biome>
 
-    <rockDensity>1.0</rockDensity>            <!-- 1.0 = vanilla amount, open-ocean generator only -->
-    <allowSunShadows>true</allowSunShadows>   <!-- only sensible in Sunlight -->
-    <terrainVarietyFrequency>0.03</terrainVarietyFrequency>  <!-- lower = bigger patches -->
+    <rockDensity>1.0</rockDensity>
+    <allowSunShadows>true</allowSunShadows>
+    <terrainVarietyFrequency>0.03</terrainVarietyFrequency>
 
     <plants>
       <li>
-        <plant>MyMod_SeaFan</plant>
+        <plant>AF_SeaFan</plant>
         <commonality>1.5</commonality>
         <clusterSize>3~6</clusterSize>
         <clusterRadius>4</clusterRadius>
@@ -464,37 +614,61 @@ All four live in the same `HDS_BiomeContentDef`. Same def or separate defs, ever
     </plants>
 
     <terrains>
-      <!-- Low fertility: nothing but gravel -->
-      <li><terrain>Gravel</terrain><maxFertility>0.4</maxFertility></li>
-      <!-- Above it: mud blotches over sand, roughly 40 / 60 by area -->
-      <li><terrain>Sand</terrain><commonality>0.6</commonality><minFertility>0.4</minFertility></li>
-      <li><terrain>Mud</terrain><commonality>0.4</commonality><minFertility>0.4</minFertility></li>
+      <li>
+        <terrain>Gravel</terrain>
+        <maxFertility>0.4</maxFertility>
+      </li>
+      <li>
+        <terrain>Sand</terrain>
+        <commonality>0.6</commonality>
+        <minFertility>0.4</minFertility>
+      </li>
+      <li>
+        <terrain>Mud</terrain>
+        <commonality>0.4</commonality>
+        <minFertility>0.4</minFertility>
+      </li>
     </terrains>
 
     <rocks>
-      <li><rockDef>MyMod_CoralRock</rockDef><weight>2.0</weight></li>
-      <li><rockDef>MineableGold</rockDef><rareChance>0.05</rareChance></li>
+      <li>
+        <rockDef>AF_CoralRock</rockDef>
+        <weight>2.0</weight>
+      </li>
+      <li>
+        <rockDef>MineableGold</rockDef>
+        <rareChance>0.05</rareChance>
+      </li>
     </rocks>
   </HDS_BiomeContentDef>
 </Defs>
 ```
 
-| List | Field | Default | Meaning |
+| Field on the def | Type | Default | Meaning |
 |---|---|---|---|
-| `plants` | `plant` | *(required)* | ThingDef defName |
-| | `commonality` | `1.0` | relative weight |
-| | `clusterSize` | `3~6` | plants per cluster |
-| | `clusterRadius` | `4` | spread in cells |
-| | `sowable` | `false` | declares it a **crop** of this zone, see [Underwater crops](#underwater-crops) |
-| `terrains` | `terrain` | *(required)* | TerrainDef defName |
-| | `commonality` | `1.0` | **area share** of its fertility band |
-| | `minFertility` | `-999` | lower bound, inclusive |
-| | `maxFertility` | `999` | upper bound, exclusive |
-| `rocks` | `rockDef` | *(required)* | mineable rock ThingDef |
-| | `weight` | `1.0` | weight among common rocks |
-| | `rareChance` | `0` | above 0 = rare ore deposit instead. Useful 0.01 - 0.10 |
+| `biome` | `string` | *(required)* | zone BiomeDef defName |
+| `rockDensity` | `float` | `1.0` | relative to a vanilla land map of the same hilliness. Open-ocean generator only |
+| `allowSunShadows` | `bool` | `false` | directional sun shadows |
+| `terrainVarietyFrequency` | `float` | `0.03` | noise scale. Lower = bigger, smoother patches |
+
+| List | Field | Type | Default | Meaning |
+|---|---|---|---|---|
+| `plants` | `plant` | `string` | *(required)* | ThingDef defName |
+| | `commonality` | `float` | `1.0` | relative weight |
+| | `clusterSize` | `IntRange` | `3~6` | plants per cluster |
+| | `clusterRadius` | `int` | `4` | spread in cells |
+| | `sowable` | `bool` | `false` | declares it a **crop** of this zone, see [Underwater crops](#underwater-crops) |
+| `terrains` | `terrain` | `string` | *(required)* | TerrainDef defName |
+| | `commonality` | `float` | `1.0` | **area share** of its fertility band |
+| | `minFertility` | `float` | `-999` | lower bound, inclusive |
+| | `maxFertility` | `float` | `999` | upper bound, exclusive |
+| `rocks` | `rockDef` | `string` | *(required)* | mineable rock ThingDef defName |
+| | `weight` | `float` | `1.0` | weight among common rocks |
+| | `rareChance` | `float` | `0` | above 0 = rare ore deposit instead. Useful 0.01 - 0.10 |
 
 **How terrain is picked:** fertility selects the band, a second coherent noise field splits that band by `commonality` as **area share** (contiguous blotches, not speckle). One entry in a band = a flat stretch. Two or more = patches. The same TerrainDef may appear once per band.
+
+So the `terrains` list above reads: below fertility 0.4 nothing but gravel, above it mud blotches over a sand floor covering roughly 40 and 60 percent of that band.
 
 **Gotchas**
 
@@ -505,24 +679,40 @@ All four live in the same `HDS_BiomeContentDef`. Same def or separate defs, ever
 
 **Single def, no content def:** three extensions with the same fields, for defs you own.
 
+A rock, inside the `<modExtensions>` of your rock ThingDef:
+
 ```xml
-<!-- rock -->
 <li Class="horizons.deepsea.Core.ModExtensions.RockUnderwaterExtension">
-  <biomes><li>HDS_Underwater_Abyssal</li><li>HDS_Underwater_Hadal</li></biomes>
+  <biomes>
+    <li>HDS_Underwater_Abyssal</li>
+    <li>HDS_Underwater_Hadal</li>
+  </biomes>
   <weight>1.5</weight>
   <rareChance>0</rareChance>
 </li>
+```
 
-<!-- terrain (add it more than once for different bands) -->
+A terrain, on your TerrainDef. Add the extension more than once to give the terrain a different
+share in different fertility bands:
+
+```xml
 <li Class="horizons.deepsea.Core.ModExtensions.TerrainZoneExtension">
-  <biomes><li>HDS_Underwater_Abyssal</li></biomes>
+  <biomes>
+    <li>HDS_Underwater_Abyssal</li>
+  </biomes>
   <commonality>0.8</commonality>
   <minFertility>0.5</minFertility>
 </li>
+```
 
-<!-- plant -->
+A plant, on your plant ThingDef:
+
+```xml
 <li Class="horizons.deepsea.Core.ModExtensions.PlantZoneExtension">
-  <biomes><li>HDS_Underwater_Twilight</li><li>HDS_Underwater_Midnight</li></biomes>
+  <biomes>
+    <li>HDS_Underwater_Twilight</li>
+    <li>HDS_Underwater_Midnight</li>
+  </biomes>
   <commonality>1.5</commonality>
   <clusterSize>3~6</clusterSize>
   <clusterRadius>4</clusterRadius>
@@ -560,20 +750,23 @@ The last one exists because vanilla refuses a growing zone below potato's `ferti
 ```xml
 <Defs>
   <HDS_BiomeContentDef>
-    <defName>MyMod_Content_Abyssal_Diseases</defName>
+    <defName>AF_Content_Abyssal_Diseases</defName>
     <biome>HDS_Underwater_Abyssal</biome>
     <diseases>
-      <li><disease>MyMod_Disease_PressureBends</disease><commonality>40</commonality></li>
+      <li>
+        <disease>AF_Disease_PressureBends</disease>
+        <commonality>40</commonality>
+      </li>
     </diseases>
   </HDS_BiomeContentDef>
 </Defs>
 ```
 
-| Field | Default | Meaning |
-|---|---|---|
-| `disease` | *(required)* | **IncidentDef** defName |
-| `commonality` | `100` | vanilla's scale: 100 = as likely as flu in a temperate forest |
-| `requiredMod` | *(empty)* | package ID that must be active |
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `disease` | `string` | *(required)* | **IncidentDef** defName |
+| `commonality` | `float` | `100` | vanilla's scale: 100 = as likely as flu in a temperate forest |
+| `requiredMod` | `string` | *(empty)* | package ID that must be active |
 
 **Gotchas**
 
@@ -583,30 +776,29 @@ The last one exists because vanilla refuses a growing zone below potato's `ferti
 
 ---
 
-## Declare a terrain as water
+## Keep HDS content off a terrain
 
-About what a terrain **is**, not where it is generated (that is `TerrainZoneExtension`). A terrain can carry both.
+No plants, no scattered things, no wildlife on this terrain. Works for terrain you own and, by patch, for terrain you do not.
 
 ```xml
 <TerrainDef>
-  <defName>MyMod_AbyssalOoze</defName>
+  <defName>AF_AbyssalOoze</defName>
   <modExtensions>
     <li Class="horizons.deepsea.Core.ModExtensions.TerrainWaterExtension">
-      <category>Ocean</category>
-      <depthHint01>0.95</depthHint01>
-      <isDeepWater>true</isDeepWater>
+      <blocksContent>true</blocksContent>
     </li>
   </modExtensions>
 </TerrainDef>
 ```
 
-| Field | Default | Meaning |
-|---|---|---|
-| `category` | `Unknown` | `Unknown` / `River` / `Lake` / `Ocean`. Drives map-gen decisions such as map size |
-| `depthHint01` | `0.5` | 0 = surface, 1 = deepest |
-| `isDeepWater` | `false` | pawns swim here on surface maps, gain swimming exhaustion; HDS makes it passable at startup |
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `blocksContent` | `bool` | `false` | keeps every HDS spawner off this terrain |
 
-Vanilla deep water is recognised by naming convention already. Use this only when yours does not follow it.
+**Gotchas**
+
+- The other way to opt a terrain out is to declare no affordance beyond Walkable, the way the abyss brink does. That only works for terrain you own; `blocksContent` also covers vanilla terrain such as Marsh.
+- **Declaring a terrain to *be* divable water is not modder-extensible.** `category`, `depthHint01` and `isDeepWater` used to live on this extension and now sit on `HDS_WaterTerrainRegistryDef` - see [Not extensible on purpose](#not-extensible-on-purpose). Do not confuse this extension with `TerrainZoneExtension`, which declares where a terrain is **generated**.
 
 ---
 
@@ -623,7 +815,7 @@ Attach to the **zone BiomeDef**, normally by patch:
       <maxClustersPerMap>2</maxClustersPerMap>
       <landmarks>
         <li>
-          <thingDefName>MyMod_SunkenBuoy</thingDefName>
+          <thingDefName>AF_SunkenBuoy</thingDefName>
           <weight>1.0</weight>
           <minCount>2</minCount>
           <maxCount>5</maxCount>
@@ -634,13 +826,14 @@ Attach to the **zone BiomeDef**, normally by patch:
 </Operation>
 ```
 
-| Field | Default | Meaning |
-|---|---|---|
-| `spawnChance` | `0.15` | per-map probability that any cluster spawns |
-| `maxClustersPerMap` | `1` | separate placements per map |
-| `thingDefName` | *(required)* | missing defs skipped with a dev log line |
-| `weight` | `1.0` | relative selection weight |
-| `minCount` / `maxCount` | `1` / `1` | cluster size range |
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `spawnChance` | `float` | `0.15` | per-map probability that any cluster spawns |
+| `maxClustersPerMap` | `int` | `1` | separate placements per map |
+| `landmarks` | `List<HDS_LandmarkEntry>` | empty | the entries below |
+| `landmarks` `>` `thingDefName` | `string` | *(required)* | missing defs skipped with a dev log line |
+| `landmarks` `>` `weight` | `float` | `1.0` | relative selection weight |
+| `landmarks` `>` `minCount` / `maxCount` | `int` | `1` / `1` | cluster size range |
 
 > There is **no** `HDS_DeepLandmarkConfigDef`. Older docs described one; it never existed.
 
@@ -653,13 +846,15 @@ Odyssey `LandmarkDef`s are whitelisted during world generation, or they never re
 ```xml
 <Defs>
   <HDS_OceanLandmarkWhitelistDef>
-    <defName>MyMod_OceanLandmarks</defName>
+    <defName>AF_OceanLandmarks</defName>
     <allowedLandmarks>
-      <li>MyMod_Landmark_HydrothermalField</li>
+      <li>AF_Landmark_HydrothermalField</li>
     </allowedLandmarks>
   </HDS_OceanLandmarkWhitelistDef>
 </Defs>
 ```
+
+`allowedLandmarks` is `List<string>` of `LandmarkDef` defNames - a typo is silently ignored.
 
 ---
 
@@ -676,31 +871,33 @@ Odyssey `LandmarkDef`s are whitelisted during world generation, or they never re
 
 So attach content to a mutator, and the mutator to a landmark:
 
+`workerClass` is optional: `TileMutatorDef.Worker` returns null without one, and every vanilla call
+site uses `Worker?`. The `LandmarkDef` also has to be whitelisted, see
+[Landmarks on the world map](#landmarks-on-the-world-map), or it never reaches the ocean layer.
+
 ```xml
-<!-- workerClass is optional: TileMutatorDef.Worker returns null and every call site uses Worker? -->
 <TileMutatorDef>
-  <defName>MyMod_Mutator_SunkenRefinery</defName>
+  <defName>AF_Mutator_SunkenRefinery</defName>
   <label>sunken refinery</label>
   <description>Shown in the world-map tile inspector.</description>
   <extraGenSteps>
-    <li>MyMod_GenStep_SunkenRefinery</li>
+    <li>AF_GenStep_SunkenRefinery</li>
   </extraGenSteps>
 </TileMutatorDef>
 
-<!-- Also whitelist this landmark, see above, or it never reaches the ocean layer -->
 <LandmarkDef>
-  <defName>MyMod_Landmark_RefineryWreck</defName>
+  <defName>AF_Landmark_RefineryWreck</defName>
   <mutatorChances>
-    <MyMod_Mutator_SunkenRefinery Required="True"/>
+    <AF_Mutator_SunkenRefinery Required="True"/>
   </mutatorChances>
 </LandmarkDef>
 ```
 
 `GenStep_HDS_Vanilla` (wrapper that runs a vanilla GenStep on the sea floor with the dry-tile and gen-step scopes) adds one field:
 
-| Field | Default | Meaning |
-|---|---|---|
-| `chance` | `1.0` | probability, from the seeded generation random - stable per map seed |
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `chance` | `float` | `1.0` | probability, from the seeded generation random - stable per map seed |
 
 **Gotchas**
 
@@ -717,21 +914,33 @@ A themed content layer rolled at map generation (shipwreck field, nest colony, r
 ```xml
 <Defs>
   <HDS_BiomeVariantDef>
-    <defName>MyMod_Variant_SunkenFreighter</defName>
+    <defName>AF_Variant_SunkenFreighter</defName>
     <weight>1.0</weight>
     <spawnChance>1.0</spawnChance>
 
     <allowedBiomesWeighted>
-      <li><biome>HDS_Underwater_Sunlight</biome><weight>1.5</weight></li>
-      <li><biome>HDS_Underwater_Twilight</biome><weight>0.8</weight></li>
+      <li>
+        <biome>HDS_Underwater_Sunlight</biome>
+        <weight>1.5</weight>
+      </li>
+      <li>
+        <biome>HDS_Underwater_Twilight</biome>
+        <weight>0.8</weight>
+      </li>
     </allowedBiomesWeighted>
 
     <allowedSurfaceBiomesWeighted>
-      <li><surfaceBiome>TemperateForest</surfaceBiome><weight>1.4</weight></li>
+      <li>
+        <surfaceBiome>TemperateForest</surfaceBiome>
+        <weight>1.4</weight>
+      </li>
     </allowedSurfaceBiomesWeighted>
 
-    <contentBiomeOverride>MyMod_Content_FreighterWreck</contentBiomeOverride>
-    <tags><li>wreck</li></tags>
+    <contentBiomeOverride>AF_Content_FreighterWreck</contentBiomeOverride>
+
+    <tags>
+      <li>wreck</li>
+    </tags>
 
     <zoneGenSteps>
       <li Class="horizons.deepsea.Core.UnderwaterMapGen.BiomeVariants.GenStep_Underwater_SpawnBiomeVariantThings">
@@ -741,16 +950,17 @@ A themed content layer rolled at map generation (shipwreck field, nest colony, r
 </Defs>
 ```
 
-| Field | Default | Meaning |
-|---|---|---|
-| `weight` | `1.0` | fallback weight when `allowedBiomesWeighted` does not cover the biome |
-| `spawnChance` | `1.0` | chance the gen steps run once selected |
-| `allowedBiomesWeighted` | *(empty)* | per-zone whitelist with weights. When set, only these zones |
-| `allowedBiomes` | *(empty)* | plain whitelist using the global `weight`. Ignored when the weighted list is non-empty. Empty = all zones |
-| `allowedSurfaceBiomesWeighted` | *(empty)* | filter on the surface biome the dive started from |
-| `contentBiomeOverride` | *(empty)* | `biome` key of an `HDS_BiomeContentDef` used exclusively for this variant's flora and fauna |
-| `tags` | *(empty)* | free-form |
-| `zoneGenSteps` | *(empty)* | run after terrain generation |
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `weight` | `float` | `1.0` | fallback weight when `allowedBiomesWeighted` does not cover the biome |
+| `spawnChance` | `float` | `1.0` | chance the gen steps run once selected |
+| `allowedBiomesWeighted` | `List<`*entry*`>` | empty | `<biome>` `string` + `<weight>` `float` per `<li>`. When set, only these zones |
+| `allowedBiomes` | `List<string>` | empty | plain whitelist using the global `weight`. Ignored when the weighted list is non-empty. Empty = all zones |
+| `allowedSurfaceBiomesWeighted` | `List<`*entry*`>` | empty | `<surfaceBiome>` `string` + `<weight>` `float`. Filter on the surface biome the dive started from |
+| `landmarks` | `List<string>` | empty | bind the variant to these `LandmarkDef` defNames. Empty = only ever reached at random |
+| `contentBiomeOverride` | `string` | *(empty)* | `biome` key of an `HDS_BiomeContentDef` used exclusively for this variant's flora and fauna |
+| `tags` | `List<string>` | empty | free-form |
+| `zoneGenSteps` | `List<GenStep>` | empty | inline `GenStep` objects, run after terrain generation |
 
 ---
 
@@ -773,10 +983,10 @@ Three extensions, three different questions. Picking the wrong one is the most c
 </li>
 ```
 
-| Field | Default | Meaning |
-|---|---|---|
-| `isUnderwaterZone` | `true` | must be true |
-| `equivalentZone` | `HDS_Underwater_Sunlight` | depth, hazards, lighting and the `HDS_GenStep_*_<Zone>` lookups all follow from this |
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `isUnderwaterZone` | `bool` | `true` | must be true |
+| `equivalentZone` | `string` | `HDS_Underwater_Sunlight` | depth, hazards, lighting and the `HDS_GenStep_*_<Zone>` lookups all follow from this |
 
 There is no free-form `depthMeters`. Depth comes from `equivalentZone`.
 
@@ -793,11 +1003,11 @@ There is no free-form `depthMeters`. Depth comes from `equivalentZone`.
 </li>
 ```
 
-| Field | Default | Meaning |
-|---|---|---|
-| `equivalentZone` | `HDS_Underwater_Sunlight` | which zone yours is a variant of |
-| `spawnWeight` | `0.20` | against the base zone's implicit 1.0, so 0.20 is about one map in six |
-| `requiresWorldSubBiomes` | *(empty)* | restrict to tiles carrying one of these. Empty = any tile of the zone |
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `equivalentZone` | `string` | `HDS_Underwater_Sunlight` | which zone yours is a variant of |
+| `spawnWeight` | `float` | `0.20` | against the base zone's implicit 1.0, so 0.20 is about one map in six |
+| `requiresWorldSubBiomes` | `List<string>` | empty | restrict to tiles carrying one of these. Empty = any tile of the zone |
 
 You normally want `BiomeUnderwaterExtension` **as well**.
 
@@ -810,15 +1020,14 @@ You normally want `BiomeUnderwaterExtension` **as well**.
     <li>Midnight</li>
   </zones>
   <scoreOffset>0.1</scoreOffset>
-  <!-- <sourceBiome>MyMod_GlowingReef</sourceBiome> -->
 </li>
 ```
 
-| Field | Default | Meaning |
-|---|---|---|
-| `zones` | *(empty)* | `Sunlit` / `Twilight` / `Midnight` / `Abyssal` / `Hadal`. Empty = all. Note the shallowest is **`Sunlit`** here, unlike the biome defName |
-| `scoreOffset` | `0` | added to your BiomeWorker's score. Currently unused, see gotcha |
-| `sourceBiome` | *(empty)* | defName of the foreign **map** BiomeDef this tile stands in for |
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `zones` | `List<enum OceanZone>` | empty | `Sunlit` / `Twilight` / `Midnight` / `Abyssal` / `Hadal`. Empty = all. Note the shallowest is **`Sunlit`** here, unlike the biome defName |
+| `scoreOffset` | `float` | `0` | added to your BiomeWorker's score. Currently unused, see gotcha |
+| `sourceBiome` | `string` | *(empty)* | defName of the foreign **map** BiomeDef this tile stands in for |
 
 **Gotchas**
 
@@ -836,25 +1045,28 @@ You normally want `BiomeUnderwaterExtension` **as well**.
 
 **The default for every building is "sealed room only".** Being allowed outdoors is opt-in.
 
+A generator on the open sea floor. If it uses `CompPowerPlantWater` it is banned by default, and
+`allowOutdoors` is what lifts that ban.
+
 ```xml
 <ThingDef ParentName="BuildingBase">
-  <defName>MyMod_TidalGenerator</defName>
+  <defName>AF_TidalGenerator</defName>
+  <label>tidal generator</label>
   <modExtensions>
     <li Class="horizons.deepsea.Core.ModExtensions.BuildingResistWaterExtension">
       <allowOutdoors>true</allowOutdoors>
       <immuneToWaterDamage>true</immuneToWaterDamage>
-      <sealedDoor>false</sealedDoor>
     </li>
   </modExtensions>
 </ThingDef>
 ```
 
-| Field | Default | Meaning |
-|---|---|---|
-| `allowOutdoors` | `true` | placeable outdoors. Also overrides the ban on solar / wind / water power |
-| `immuneToWaterDamage` | `true` | never takes water-exposure damage, even wooden. Covers the short circuit |
-| `immuneToShortCircuit` | `false` | never arcs but still erodes. Only useful with `immuneToWaterDamage` false |
-| `sealedDoor` | `false` | doors only. Permanently watertight bulkhead for the flood sim, so walking through does not suspend the bilge pump |
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `allowOutdoors` | `bool` | `true` | placeable outdoors. Also overrides the ban on solar / wind / water power |
+| `immuneToWaterDamage` | `bool` | `true` | never takes water-exposure damage, even wooden. Covers the short circuit |
+| `immuneToShortCircuit` | `bool` | `false` | never arcs but still erodes. Only useful with `immuneToWaterDamage` false |
+| `sealedDoor` | `bool` | `false` | doors only. Permanently watertight bulkhead for the flood sim, so walking through does not suspend the bilge pump |
 
 The mere presence of the extension opts in, since both main fields default to `true`.
 
@@ -876,9 +1088,15 @@ Blocked underwater unless allowed. Three tiers, first match wins.
 **Tier 1, per weapon** (highest priority, overrides every list):
 
 ```xml
-<li Class="horizons.deepsea.Core.ModExtensions.WeaponAllowedUnderwaterExtension">
-  <isAllowedUnderwater>true</isAllowedUnderwater>
-</li>
+<ThingDef ParentName="BaseHumanMakeableGun">
+  <defName>AF_HarpoonGun</defName>
+  <label>harpoon gun</label>
+  <modExtensions>
+    <li Class="horizons.deepsea.Core.ModExtensions.WeaponAllowedUnderwaterExtension">
+      <isAllowedUnderwater>true</isAllowedUnderwater>
+    </li>
+  </modExtensions>
+</ThingDef>
 ```
 
 Set `false` to explicitly ban a weapon even when a list allows it.
@@ -888,14 +1106,16 @@ Set `false` to explicitly ban a weapon even when a list allows it.
 ```xml
 <Defs>
   <HDS_BasicAllowedWeaponsDef>
-    <defName>MyMod_UnderwaterWeapons</defName>
+    <defName>AF_UnderwaterWeapons</defName>
     <allowedWeapons>
-      <li>MyMod_HarpoonGun</li>
-      <li>MyMod_UnderwaterBlade</li>
+      <li>AF_HarpoonGun</li>
+      <li>AF_UnderwaterBlade</li>
     </allowedWeapons>
   </HDS_BasicAllowedWeaponsDef>
 </Defs>
 ```
+
+`isAllowedUnderwater` is a `bool` (default `true`); `allowedWeapons` is `List<string>` of ThingDef defNames.
 
 **Gotchas**
 
@@ -910,31 +1130,31 @@ Set `false` to explicitly ban a weapon even when a list allows it.
 ```xml
 <Defs>
   <HDS_UnderwaterRaidDef>
-    <defName>MyMod_UnderwaterRaid_Reavers</defName>
+    <defName>AF_UnderwaterRaid_Reavers</defName>
     <factions>
       <li>
-        <factionDef>MyMod_ReaverFaction</factionDef>
+        <factionDef>AF_ReaverFaction</factionDef>
         <weight>1.0</weight>
         <minPawns>3</minPawns>
         <maxPawns>18</maxPawns>
       </li>
     </factions>
     <allowedWeapons>
-      <li>MyMod_HarpoonGun</li>
+      <li>AF_HarpoonGun</li>
     </allowedWeapons>
     <arrivalMode>HDS_UnderwaterDrop</arrivalMode>
   </HDS_UnderwaterRaidDef>
 </Defs>
 ```
 
-| Field | Default | Meaning |
-|---|---|---|
-| `factionDef` | *(required)* | FactionDef defName |
-| `weight` | `1.0` | relative selection weight |
-| `minPawns` | `2` | **floor** on the raider count |
-| `maxPawns` | `6` | **safety cap**. Set well above the expected size |
-| `allowedWeapons` | *(empty)* | what these raiders spawn holding. Not what may be fired - see [Weapons](#weapons) |
-| `arrivalMode` | *(unset)* | `PawnsArrivalModeDef`. HDS ships `HDS_UnderwaterDrop` |
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `factions` `>` `factionDef` | `string` | *(required)* | FactionDef defName |
+| `factions` `>` `weight` | `float` | `1.0` | relative selection weight |
+| `factions` `>` `minPawns` | `int` | `2` | **floor** on the raider count |
+| `factions` `>` `maxPawns` | `int` | `6` | **safety cap**. Set well above the expected size |
+| `allowedWeapons` | `List<string>` | empty | what these raiders spawn holding. Not what may be fired - see [Weapons](#weapons) |
+| `arrivalMode` | **`PawnsArrivalModeDef`** | *(unset)* | typed reference, so the def must exist. HDS ships `HDS_UnderwaterDrop` |
 
 **Gotchas**
 
@@ -949,14 +1169,14 @@ Set `false` to explicitly ban a weapon even when a list allows it.
 
 Underwater maps are player homes, so every `Map_PlayerHome` incident can target them. `ThreatBig`, `ThreatSmall`, `Misc` and `OrbitalVisitor` are suppressed unless whitelisted.
 
+An entry is either a bare defName, or the long form below when you want a depth gate or a biome lift.
+
 ```xml
 <Defs>
   <HDS_AllowedIncidentsDef>
-    <defName>MyMod_UnderwaterIncidents</defName>
+    <defName>AF_UnderwaterIncidents</defName>
     <allowedIncidents>
-      <li>MyMod_SubmarineAssault</li>
-
-      <!-- long form: depth gate and biome lift -->
+      <li>AF_SubmarineAssault</li>
       <li>
         <incident>ResourcePodCrash</incident>
         <maxDepthMeters>600</maxDepthMeters>
@@ -969,11 +1189,15 @@ Underwater maps are player homes, so every `Map_PlayerHome` incident can target 
 </Defs>
 ```
 
-| Field | Meaning |
-|---|---|
-| `maxDepthMeters` | never fires deeper. Omit for no limit. `600` = Sunlight and Twilight yes, Midnight down never |
-| `chanceAtZeroDepth` / `chanceAtMaxDepth` | linear falloff, rolled per eligibility check |
-| `liftBiomeRestriction` | appends every HDS underwater biome to that IncidentDef's own `allowedBiomes` at startup |
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `allowedIncidents` | `List<`*entry*`>` | empty | a bare `<li>defName</li>` **or** the long form below |
+| `incident` | `string` | *(required)* | IncidentDef defName |
+| `maxDepthMeters` | `float` | `-1` (no limit) | never fires deeper. `600` = Sunlight and Twilight yes, Midnight down never |
+| `chanceAtZeroDepth` | `float` | `1.0` | linear falloff, rolled per eligibility check |
+| `chanceAtMaxDepth` | `float` | `1.0` | the other end of that falloff |
+| `liftBiomeRestriction` | `bool` | `false` | appends every HDS underwater biome to that IncidentDef's own `allowedBiomes` at startup |
+| `filteredCategories` | `List<string>` | *(shipped set)* | which `IncidentCategoryDef` names are gated at all. Merged across mods |
 
 **Gotchas**
 
@@ -996,13 +1220,15 @@ What HDS itself allows is listed with per-entry reasoning in `Defs/Whitelists/HD
 ```xml
 <Defs>
   <HDS_AllowedGameConditionsDef>
-    <defName>MyMod_AllowedUnderwater</defName>
+    <defName>AF_AllowedUnderwater</defName>
     <allowedWorldConditions>
-      <li>MyMod_SkyCondition</li>
+      <li>AF_SkyCondition</li>
     </allowedWorldConditions>
   </HDS_AllowedGameConditionsDef>
 </Defs>
 ```
+
+`allowedWorldConditions` is `List<string>` of `GameConditionDef` defNames.
 
 **Gotchas**
 
@@ -1021,13 +1247,15 @@ All skyfallers are blocked underwater except `DropPodIncoming`, which is a hardc
 ```xml
 <Defs>
   <HDS_SkyfallerWhitelistDef>
-    <defName>MyMod_AllowedSkyfallers</defName>
+    <defName>AF_AllowedSkyfallers</defName>
     <allowedSkyfallers>
-      <li>MyMod_TorpedoIncoming</li>
+      <li>AF_TorpedoIncoming</li>
     </allowedSkyfallers>
   </HDS_SkyfallerWhitelistDef>
 </Defs>
 ```
+
+`allowedSkyfallers` is `List<string>` of skyfaller ThingDef defNames.
 
 ---
 
@@ -1038,32 +1266,34 @@ Two defs: an `HDS_UnderwaterEventDef` with the tuning, and a normal `IncidentDef
 ```xml
 <Defs>
   <HDS_UnderwaterEventDef>
-    <defName>MyMod_Event_PlanktonSurge</defName>
+    <defName>AF_Event_PlanktonSurge</defName>
     <category>ambient</category>
     <mapGlowOffset>0.10</mapGlowOffset>
-    <thought>MyMod_Thought_PlanktonSurge</thought>
+    <thought>AF_Thought_PlanktonSurge</thought>
     <deepSeaOnly>false</deepSeaOnly>
     <minDepthMeters>0</minDepthMeters>
     <negativeChance>0.25</negativeChance>
-    <negativeThought>MyMod_Thought_PlanktonSurge_Choking</negativeThought>
+    <negativeThought>AF_Thought_PlanktonSurge_Choking</negativeThought>
     <negativeLetterLabel>Choking bloom</negativeLetterLabel>
     <negativeLetterText>The bloom is so dense it clogs intakes and visors.</negativeLetterText>
     <negativeLetterDef>NegativeEvent</negativeLetterDef>
   </HDS_UnderwaterEventDef>
 
   <IncidentDef>
-    <defName>MyMod_Incident_PlanktonSurge</defName>
+    <defName>AF_Incident_PlanktonSurge</defName>
     <label>plankton surge</label>
     <category>Misc</category>
     <baseChance>0.8</baseChance>
-    <targetTags><li>Map_PlayerHome</li></targetTags>
+    <targetTags>
+      <li>Map_PlayerHome</li>
+    </targetTags>
     <workerClass>horizons.deepsea.Core.Events.IncidentWorker_UnderwaterMood</workerClass>
     <letterLabel>Plankton surge</letterLabel>
     <letterText>A dense cloud of plankton drifts across the seabed.</letterText>
     <letterDef>PositiveEvent</letterDef>
     <modExtensions>
       <li Class="horizons.deepsea.Core.Events.HDS_EventLinkExtension">
-        <eventDef>MyMod_Event_PlanktonSurge</eventDef>
+        <eventDef>AF_Event_PlanktonSurge</eventDef>
       </li>
     </modExtensions>
   </IncidentDef>
@@ -1079,9 +1309,31 @@ Two defs: an `HDS_UnderwaterEventDef` with the tuning, and a normal `IncidentDef
 | `IncidentWorker_AncientWreckDebris` | scatters wreck debris |
 | `IncidentWorker_GiantShadowPassing` | the passing-shadow set piece |
 
-- `HDS_SpawnEventExtension`: `pawnKindDefs`, `minCount` (3), `maxCount` (8), `manhunter`, `useBiomePredators`, `useBiomeSchoolingFish`, `allowEmptyPool`. The two `useBiome...` flags draw from your `predator` / `schooling` [animal registrations](#animals).
-- `HDS_ResourceEventExtension`: `thingDefs`, `minCount` (2), `maxCount` (5), `minStack` (10), `maxStack` (40).
-- `HDS_UnderwaterEventDef` fields are all optional tuning: `category` (free-form grouping), `mapGlowOffset` (lighting while it runs), `thought`, `deepSeaOnly`, `minDepthMeters`, and the five `negative*` fields for the negative variant.
+`HDS_UnderwaterEventDef` fields, all optional tuning:
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `category` | `string` | *(empty)* | free-form grouping |
+| `mapGlowOffset` | `float` | `0` | lighting offset while the event runs |
+| `thought` | **`ThoughtDef`** | *(none)* | typed reference - the def must exist |
+| `deepSeaOnly` | `bool` | `false` | restrict to deep maps |
+| `minDepthMeters` | `float` | `0` | minimum map depth before it may fire |
+| `maxDepthMeters` | `float` | *(no limit)* | upper depth bound |
+| `depthCommonalityByDepth` | `SimpleCurve` | *(none)* | weight over depth, instead of the hard min/max pair |
+| `negativeChance` | `float` | `0` | chance of the negative variant |
+| `negativeThought` | **`ThoughtDef`** | *(none)* | typed reference |
+| `negativeLetterLabel` / `negativeLetterText` | `string` | *(empty)* | negative payload |
+| `negativeLetterDef` | **`LetterDef`** | *(none)* | typed reference |
+
+Extension fields:
+
+| Extension | Fields |
+|---|---|
+| `HDS_EventLinkExtension` | `eventDef` - **typed `HDS_UnderwaterEventDef`** reference |
+| `HDS_SpawnEventExtension` | `pawnKindDefs` `List<string>`, `minCount` `int` (3), `maxCount` `int` (8), `manhunter` `bool`, `useBiomePredators` `bool`, `useBiomeSchoolingFish` `bool`, `allowEmptyPool` `bool` |
+| `HDS_ResourceEventExtension` | `thingDefs` `List<string>`, `minCount` `int` (2), `maxCount` `int` (5), `minStack` `int` (10), `maxStack` `int` (40) |
+
+The two `useBiome...` flags draw from your `predator` / `schooling` [animal registrations](#animals).
 
 Remember to [whitelist the incident](#let-an-incident-fire-underwater) - `Misc` is a gated category.
 
@@ -1093,7 +1345,7 @@ Remember to [whitelist the incident](#let-an-incident-fire-underwater) - `Misc` 
 
 ```xml
 <Operation Class="PatchOperationAdd" MayRequire="horizons.deepsea">
-  <xpath>Defs/QuestScriptDef[defName="MyMod_BeggarsAtTheGate"]</xpath>
+  <xpath>Defs/QuestScriptDef[defName="AF_BeggarsAtTheGate"]</xpath>
   <value>
     <layerBlacklist>
       <li>HDS_Layer_Ocean</li>
@@ -1116,21 +1368,47 @@ One texture sliced into named entries with per-direction rectangles.
 ```xml
 <Defs>
   <HDS_AtlasDef>
-    <defName>MyMod_Atlas_Fish</defName>
-    <texPath>MyMod/Things/FishAtlas</texPath>
+    <defName>AF_Atlas_Fish</defName>
+    <texPath>AbyssalFrontier/Things/FishAtlas</texPath>
     <entries>
       <li>
         <name>lanternfish</name>
-        <south><x>0</x><y>0</y><w>64</w><h>64</h></south>
-        <north><x>64</x><y>0</y><w>64</w><h>64</h></north>
-        <east><x>128</x><y>0</y><w>64</w><h>64</h></east>
-        <!-- west is mirrored from east when omitted -->
-        <dead><x>192</x><y>0</y><w>64</w><h>64</h></dead>
+        <south>
+          <x>0</x>
+          <y>0</y>
+          <w>64</w>
+          <h>64</h>
+        </south>
+        <north>
+          <x>64</x>
+          <y>0</y>
+          <w>64</w>
+          <h>64</h>
+        </north>
+        <east>
+          <x>128</x>
+          <y>0</y>
+          <w>64</w>
+          <h>64</h>
+        </east>
+        <dead>
+          <x>192</x>
+          <y>0</y>
+          <w>64</w>
+          <h>64</h>
+        </dead>
       </li>
     </entries>
   </HDS_AtlasDef>
 </Defs>
 ```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `texPath` | `string` | path under `Textures`, no extension |
+| `entries` `>` `name` | `string` | entry name you reference later |
+| `south` / `north` / `east` / `west` / `dead` | rect | `x` / `y` / `w` / `h`, all `int`. Omit `west` and it is mirrored from `east` |
+| `nw` / `ne` / `sw` / `se` | rect | corner faces, used by [angled hull walls](#angled-hull-walls) |
 
 Use it with `<graphicClass>horizons.deepsea.Core.Rendering.Graphic_AtlasMulti</graphicClass>` (or `Graphic_AtlasSingle` for a non-rotating sprite). Rectangles are pixels, origin bottom-left.
 
@@ -1142,24 +1420,24 @@ Any wall with `holdsRoof = true` can get automatic corner fills where two compat
 
 ```xml
 <ThingDef ParentName="BuildingBase">
-  <defName>MyMod_HullWall</defName>
+  <defName>AF_HullWall</defName>
   <modExtensions>
     <li Class="horizons.deepsea.Core.ModExtensions.AngledWallHullExtension">
-      <cornerTexPath>MyMod/Buildings/Hull/HullPlate_Corner</cornerTexPath>
-      <cornerCompatibilityTag>MyModHull</cornerCompatibilityTag>
+      <cornerTexPath>AbyssalFrontier/Buildings/Hull/HullPlate_Corner</cornerTexPath>
+      <cornerCompatibilityTag>AF_Hull</cornerCompatibilityTag>
     </li>
   </modExtensions>
 </ThingDef>
 ```
 
-| Field | Default | Meaning |
-|---|---|---|
-| `cornerTexPath` | *(empty)* | path under your `Textures`, no extension. Same sprite for all four orientations |
-| `cornerAtlasDefName` | *(empty)* | `HDS_AtlasDef` to take sprites from. Overrides `cornerTexPath` |
-| `cornerAtlasEntry` | `default` | entry name inside that atlas |
-| `cornerNWFace` / `cornerNEFace` / `cornerSWFace` / `cornerSEFace` | `nw` / `ne` / `sw` / `se` | face names inside the entry |
-| `cornerCompatibilityTag` | *(empty)* | two wall defs sharing a tag share corner fills. Empty = exact same-def match |
-| `color` | white | `(r, g, b, a)` |
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `cornerTexPath` | `string` | *(empty)* | path under your `Textures`, no extension. Same sprite for all four orientations |
+| `cornerAtlasDefName` | `string` | *(empty)* | `HDS_AtlasDef` to take sprites from. Overrides `cornerTexPath` |
+| `cornerAtlasEntry` | `string` | `default` | entry name inside that atlas |
+| `cornerNWFace` / `cornerNEFace` / `cornerSWFace` / `cornerSEFace` | `string` | `nw` / `ne` / `sw` / `se` | face names inside the entry |
+| `cornerCompatibilityTag` | `string` | *(empty)* | two wall defs sharing a tag share corner fills. Empty = exact same-def match |
+| `color` | `Color` | white | **0.0 - 1.0** components, `(0.9, 0.9, 1.0, 1.0)`. Not `ColorInt` like the diver light |
 
 No transparency needed - the mesh itself is the triangle.
 
@@ -1172,7 +1450,9 @@ One config def, read by fixed defName `HDS_MapSizeConfig`. Patch it, do not ship
 ```xml
 <Operation Class="PatchOperationReplace" MayRequire="horizons.deepsea">
   <xpath>Defs/HDS_MapSizeConfigDef[defName="HDS_MapSizeConfig"]/depthSizeHadal</xpath>
-  <value><depthSizeHadal>100</depthSizeHadal></value>
+  <value>
+    <depthSizeHadal>100</depthSizeHadal>
+  </value>
 </Operation>
 ```
 
@@ -1183,23 +1463,36 @@ Field groups: water-body thresholds (`tinyBodyThreshold` ... `largeBodyThreshold
 
 # Patching a def you do not own
 
+When the target def has **no** `<modExtensions>` node yet, `PatchOperationAddModExtension` creates
+it for you:
+
 ```xml
-<!-- target has NO <modExtensions> node yet -->
-<Operation Class="PatchOperationAddModExtension" MayRequire="Author.TheirMod">
-  <xpath>Defs/ThingDef[defName="TheirMod_ObservationBuoy"]</xpath>
+<Operation Class="PatchOperationAddModExtension" MayRequire="orbital.habtech">
+  <xpath>Defs/ThingDef[defName="HT_ObservationBuoy"]</xpath>
   <value>
     <li Class="horizons.deepsea.Core.ModExtensions.BuildingResistWaterExtension">
       <allowOutdoors>true</allowOutdoors>
     </li>
   </value>
 </Operation>
+```
 
-<!-- target HAS one -->
-<Operation Class="PatchOperationAdd" MayRequire="Author.TheirMod">
-  <xpath>Defs/ThingDef[defName="TheirMod_Thing"]/modExtensions</xpath>
-  <value> ... </value>
+When it **already has** one, plain `PatchOperationAdd` appends to it:
+
+```xml
+<Operation Class="PatchOperationAdd" MayRequire="orbital.habtech">
+  <xpath>Defs/ThingDef[defName="HT_PressureLamp"]/modExtensions</xpath>
+  <value>
+    <li Class="horizons.deepsea.Core.ModExtensions.BuildingResistWaterExtension">
+      <allowOutdoors>true</allowOutdoors>
+      <immuneToShortCircuit>true</immuneToShortCircuit>
+    </li>
+  </value>
 </Operation>
 ```
+
+If you do not know which of the two the target is, `PatchOperationAddModExtension` is the safe
+choice: it creates the node when it is missing and appends when it is there.
 
 Conditional example (append or create): `Mod/HorizonsDeepsea/Patches/HDS_VacsuitPressure.xml`.
 
@@ -1211,8 +1504,12 @@ Conditional example (append or create): `Mod/HorizonsDeepsea/Patches/HDS_Vacsuit
 <Operation Class="PatchOperationSequence">
   <operations>
     <li Class="PatchOperationAdd" MayRequire="horizons.deepsea">
-      <xpath>...</xpath>
-      <value>...</value>
+      <xpath>Defs/ThingDef[defName="AF_HarpoonGun"]/modExtensions</xpath>
+      <value>
+        <li Class="horizons.deepsea.Core.ModExtensions.WeaponAllowedUnderwaterExtension">
+          <isAllowedUnderwater>true</isAllowedUnderwater>
+        </li>
+      </value>
     </li>
   </operations>
 </Operation>
@@ -1234,7 +1531,7 @@ HDS reads only its own copy of these, so shipping your own does nothing:
 
 | What | Def | Why |
 |---|---|---|
-| Which terrain is divable water | `HDS_WaterTerrainRegistryDef` | an opt-in would let any puddle become a dive route |
+| Which terrain is divable water, and how deep it reads (`category`, `depthHint01`, `isDeepWater`) | `HDS_WaterTerrainRegistryDef` | an opt-in would let any puddle become a dive route |
 | Generated map sizes | `HDS_MapSizeConfigDef` | read by fixed defName |
 | Sprite atlases | `HDS_AtlasDef` | looked up by its own name, so yours serves your textures |
 
@@ -1297,11 +1594,11 @@ Vacsuits therefore need no oxygen patch. HDS only patches their pressure: suit 0
 **If your mod has its own air system**, add it as a source and HDS never has to know your mod exists:
 
 ```xml
-<Operation Class="PatchOperationAdd" MayRequire="my.airmod">
+<Operation Class="PatchOperationAdd" MayRequire="yourname.abyssalfrontier">
   <xpath>Defs/StatDef[defName="HDS_OxygenSupply"]/parts/li/sources</xpath>
   <value>
     <li>
-      <stat>MyMod_AirSealing</stat>
+      <stat>AF_AirSealing</stat>
       <factor>0.75</factor>
     </li>
   </value>
