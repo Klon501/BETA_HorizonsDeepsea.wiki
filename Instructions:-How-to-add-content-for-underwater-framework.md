@@ -1,8 +1,10 @@
 # Horizons: Deepsea - Modder Guide
 
 This is the single, complete integration guide for Horizons: Deepsea (HDS).
-Everything on this page works from XML in your own mod. You never patch an HDS file,
-and you never need a C# assembly.
+
+Everything on this page works from XML in your own mod - no C# assembly, and no patching of HDS's
+own files. C# is not forbidden, it is just not required: if you already ship an assembly, see
+[Going further with C#](#going-further-with-c) at the end.
 
 **Verified against the shipped code.** If something here disagrees with the mod, the mod is right
 and this page has a bug - please report it.
@@ -41,6 +43,7 @@ and this page has a bug - please report it.
   - [17. Angled hull walls](#17-angled-hull-walls)
   - [18. Map sizes](#18-map-sizes)
 - [Things you can do with no HDS API at all](#things-you-can-do-with-no-hds-api-at-all)
+- [Going further with C#](#going-further-with-c)
 - [Troubleshooting](#troubleshooting)
 
 ---
@@ -81,15 +84,36 @@ overwrite another mod's list:
 
 **C. A plain RimWorld `PatchOperation`.**
 Used when you want to add an HDS extension to a def you do *not* own, for example another mod's
-apparel. Wrap it in `MayRequire` so it is a no-op when that mod is absent. See
+apparel. To make it a no-op when that mod is absent, put `MayRequire` on the `<li>` children of a
+`PatchOperationSequence` - **not** on the `<Operation>` node, where RimWorld ignores it. See
+[Soft dependency](#soft-dependency) for the exact form and
 [Things you can do with no HDS API at all](#things-you-can-do-with-no-hds-api-at-all).
 
 ### Soft dependency
 
 None of this requires HDS to be loaded. If HDS is absent, RimWorld ignores an unknown
 `modExtensions` entry, and an unknown Def type is skipped with a red log line. To stay fully silent,
-put your HDS defs in a folder guarded by `loadFolders.xml`, or add them via a
-`PatchOperation ... MayRequire="horizons.deepsea"`.
+put your HDS defs in a folder guarded by `LoadFolders.xml`.
+
+Do **not** reach for `<Operation ... MayRequire="horizons.deepsea">` instead. RimWorld ignores
+`MayRequire` on an `<Operation>` node entirely - `ModContentPack.LoadPatches` builds and runs every
+operation in a `Patches/` file unconditionally, with no warning - so the patch fires anyway and logs
+`Patch operation ... failed`. Inside a patch, the attribute only works on `<li>` elements, so the
+form that actually gates is a sequence:
+
+```xml
+<Operation Class="PatchOperationSequence">
+  <operations>
+    <li Class="PatchOperationAdd" MayRequire="horizons.deepsea">
+      <xpath>...</xpath>
+      <value>...</value>
+    </li>
+  </operations>
+</Operation>
+```
+
+`LoadFolders.xml` is still the cleaner answer: a folder that is not listed is never opened, so the
+file is not read, parsed or run at all.
 
 ---
 
@@ -105,11 +129,8 @@ Everything in HDS is organised around five zone biomes. Use these exact defNames
 | `HDS_Underwater_Abyssal` | 4000 - 6000 m | Sparse plain, crushing pressure | elevator tier 1 |
 | `HDS_Underwater_Hadal` | 6000 - 11000 m | Trenches, near-lethal | elevator tier 2 |
 
-There is no `HDS_Underwater_Shallow`. It existed in an early version and was removed; if you find it
-in an old guide or an old patch of yours, map it to `HDS_Underwater_Sunlight`.
-
-`HDS_Ocean_Crust` is the sea-floor world-map biome. It is not a playable depth zone and is not
-settleable. Do not target it.
+Those five defNames are the complete list. `HDS_Ocean_Crust` also exists, but it is the world-map
+biome for the sea floor rather than a playable zone: nothing settles there, so do not target it.
 
 ### Zone-relative depth values
 
@@ -169,33 +190,34 @@ nothing - the value is a design decision of the mod rather than a setting.
 | What | Where it lives | Why |
 |---|---|---|
 | Which terrain is divable water | `HDS_WaterTerrainRegistryDef` | "only real deep water is divable" is the mod's premise; an opt-in would let any puddle become a dive route |
-| Generated map sizes | `HDS_MapSizeConfigDef` | read by fixed defName; the quick reference used to list this as extensible, which was wrong |
+| Generated map sizes | `HDS_MapSizeConfigDef` | read by fixed defName, so a second one is never looked at |
 | Sprite atlases | `HDS_AtlasDef` | looked up by its own name, so your atlas serves your textures and never attaches to ours |
 
 Nothing here is tamper-proof: a `PatchOperation` against our files always works, and RimWorld
 offers no way to prevent that. The difference is that changing framework is a visible edit to
 this mod rather than a one-line opt-in somewhere else.
 
-Two more gates accept your entries but will not let you overwrite ours: incidents, ritual
-outcomes, material pressure rules and mech depth limits are merged **additively**, and a duplicate
-is refused with a log line instead of winning by load order. Water biome registrations are additionally checked for
-plausibility - the biome has to actually be impassable, unbuildable or barren - so you declare
-your ocean and the framework verifies it rather than taking your word for it.
+Some lists take your entries but will not let you overwrite ours. Incidents, ritual outcomes,
+material pressure rules and mech depth limits all merge **additively**: a duplicate is refused with
+a log line instead of winning by load order. Water biome registrations are checked for plausibility
+on top of that - the biome really has to be impassable, unbuildable or barren - so you declare your
+ocean and the framework verifies it.
 
 ---
 
 ## 1. Apparel: oxygen and pressure protection
 
-Two independent hazards, two independent stats:
+There are two hazards underwater, and each one has its own stat:
 
-| Stat | Answers |
+| Stat | What it stops |
 |---|---|
-| `HDS_OxygenSupply` | hypoxia - how completely something supplies breathable air while submerged |
-| `HDS_PressureResistance` | water pressure - how much of the water column is held off the body |
+| `HDS_OxygenSupply` | Hypoxia - how well something keeps you breathing while submerged |
+| `HDS_PressureResistance` | Water pressure - how much of the water column is kept off your body |
 
-Both run `0` to `1`, where `1` means the hazard is fully negated. **Declaring a number on one of
-these two stats is the whole API.** There is nothing else to register, and no reference to the HDS
-assembly anywhere:
+Both run from `0` to `1`. At `1` the hazard is gone completely.
+
+**Putting a number on one of these two stats is the whole API.** Nothing to register, no reference
+to the HDS assembly:
 
 ```xml
 <ThingDef ParentName="ApparelMakeableBase">
@@ -208,12 +230,11 @@ assembly anywhere:
 </ThingDef>
 ```
 
-This is deliberately the same shape Odyssey uses for vacuum: one stat per hazard, filled in with
-plain vanilla fields. `MayRequire="horizons.deepsea"` makes the line disappear when HDS is not
-loaded, so the same def ships to players who do not run this mod - exactly what vanilla armour
-does with `<VacuumResistance MayRequire="Ludeon.RimWorld.Odyssey">`.
+`MayRequire="horizons.deepsea"` makes the line disappear when HDS is not installed, so the same def
+still ships to players who do not run this mod. Vanilla armour does exactly that with
+`<VacuumResistance MayRequire="Ludeon.RimWorld.Odyssey">`.
 
-**Where the number goes depends on what carries it - the stat is the same everywhere:**
+The stat stays the same wherever the protection comes from. Only the field changes:
 
 | Source | Field |
 |---|---|
@@ -222,58 +243,90 @@ does with `<VacuumResistance MayRequire="Ludeon.RimWorld.Odyssey">`.
 | A gene | `<statOffsets>` on the GeneDef - see [section 3](#3-genes) |
 | A hediff, implant or surgery result | `<statOffsets>` on the HediffDef stage |
 
-Because it is a real stat, you get things an extension cannot give: the values show up in the
-item's stat block, so a player can compare two suits before diving; they show up in the pawn's
-Character tab under Resistances as one running total; and everything above sums through vanilla
-without HDS being involved.
+Because these are real stats, your numbers show up in the item's stat block and in the pawn's
+Character tab. A player can compare two suits before diving, and you get that for free.
 
-### How protection adds up
+### How the numbers add up
 
-- **Everything declared through the two stats is summed**, across all worn pieces and across all
-  four sources above. A 0.6 mask plus a 0.4 suit gives 1.0, not 0.6.
-- **Split a set across its pieces rather than gating it.** Vanilla gives the vacsuit 0.32 and its
-  helmet 0.69, so only the pair reaches 1.0 and half a suit is honestly half a suit. HDS's own kit
-  does the same: dive suit 0.50, helmet 0.30, portable oxygen tank 0.75. If you want a hard "only
-  with the matching helmet" gate instead, see [section 2](#2-matched-apparel-sets).
-- **There is no second channel.** HDS used to accept `ApparelGivenOxygenExtension`,
-  `ApparelAntiPressureExtension`, `GeneUnderwaterExtension` and `RaceUnderwaterExtension` as a
-  parallel way to declare the same two numbers. All four are gone; the two stats are the only
-  input. If you have a def carrying one of them, move the value into the field from the table
-  above.
-- **Broken apparel (0 hit points) still applies its `equippedStatOffsets`** - that is vanilla's
-  rule for equipped stat offsets and HDS does not override it. Only `ApparelSetBonusExtension`
-  checks hit points.
-- **The result is clamped to 0-1** at the end.
-- **Vacsuits are covered by a shipped patch.** HDS patches `Apparel_Vacsuit` to 0.40 and
-  `Apparel_VacsuitHelmet` to 0.60 of each protection, as plain `equippedStatOffsets` - so the pair
-  reaches exactly 1.00 and either piece alone is honestly partial, mirroring how vanilla splits
-  `VacuumResistance` 0.32 / 0.69 across the same two defs. No code recognises a vacsuit by name;
-  patching those numbers yourself simply changes them.
+**Everything adds together** - every worn piece, plus genes, hediffs and the species itself. A 0.6
+mask and a 0.4 suit make 1.0. The total is capped at 1.
 
-Both hazards scale with map depth, so 0.5 protection is comfortable in the Sunlight zone and
-useless in the Hadal trenches. Reserve 1.0 for gear that is meant to be an end-game answer.
+**Split a set across its pieces.** Vanilla gives the vacsuit 0.32 and its helmet 0.69, so only the
+pair reaches 1.0 and half a suit really is half a suit. HDS does the same: dive suit 0.50, helmet
+0.30, oxygen tank 0.75. If you would rather have a hard "only with the matching helmet" rule, see
+[section 2](#2-matched-apparel-sets).
 
-### What the totals actually buy: the submersion hediff
+**Broken apparel still counts.** Gear at 0 hit points keeps applying its `equippedStatOffsets` -
+vanilla's rule, and HDS does not override it. Only `ApparelSetBonusExtension` checks hit points.
 
-A flooded room is a third effect on top of the two hazards, and it reads the same two numbers - so
-there is nothing extra to declare for it. Standing in water applies one of two hediffs, and which
-one, or none, is decided purely by the totals:
+**There is no second way in.** If a mod extension anywhere claims to set oxygen or pressure
+protection, it does nothing.
+
+**Both hazards get worse with depth.** 0.5 is comfortable in the Sunlight zone and useless in the
+Hadal trenches. Save 1.0 for gear that is meant to be an end-game answer.
+
+### Vacuum protection counts as air
+
+Anything that seals a pawn against vacuum also keeps them breathing under water. You do not declare
+this: `HDS_OxygenSupply` picks up the pawn's `VacuumResistance` by itself. Breathless pawns, vacsuit
+wearers, drones, Anomaly entities and insects all breathe down here with nothing set up - and so
+does whatever your own mod seals.
+
+The rule is narrow on purpose:
+
+- **Air, never pressure.** Nothing derives `HDS_PressureResistance`, ever. Vacuum pushes out, water
+  pushes in; a suit that holds air in says nothing about holding eleven kilometres of sea out. That
+  is why diving gear still has a job next to a space suit.
+- **One direction only.** A rebreather grants no vacuum resistance in space.
+- **It adds** to whatever you declared, then caps at 1. That also gives you an escape hatch: if your
+  vacuum gear should *not* help under water, cancel it out with a negative `HDS_OxygenSupply` offset
+  on the same def.
+- **Pawns only.** A race that declares `VacuumResistance 1` is still not an aquatic species - see
+  [section 4](#4-races-and-animals-naturally-aquatic). Being able to breathe and belonging in the
+  water are two different claims.
+- **Machines look after themselves.** A humanlike but non-fleshly pawn - a modded android, say -
+  needs no air. Mechs never reach this code at all; they have their own depth rules.
+
+Vacsuits therefore need no oxygen patch from us. HDS only patches their pressure: 0.40 for the suit,
+0.60 for the helmet, so the pair reaches 1.00 and either piece alone is partial. No code knows a
+vacsuit by name, so those two numbers are yours to re-patch.
+
+**If your mod has its own air system**, add it to the list. Four lines, and HDS never has to know
+your mod exists:
+
+```xml
+<Operation Class="PatchOperationAdd" MayRequire="my.airmod">
+  <xpath>Defs/StatDef[defName="HDS_OxygenSupply"]/parts/li/sources</xpath>
+  <value>
+    <li>
+      <stat>MyMod_AirSealing</stat>
+      <factor>0.75</factor>
+    </li>
+  </value>
+</Operation>
+```
+
+`factor` weights it, so a system that only half applies under water declares `0.5` instead of
+shipping a second stat. Do not point it at a stat that is itself derived from `HDS_OxygenSupply` -
+the loop is caught and simply contributes nothing.
+
+### What the totals buy you: the submersion hediff
+
+Standing in water is a third effect on top of the two hazards, and it reads the same two numbers, so
+there is nothing extra to declare:
 
 | Pawn's totals | Result while standing in water |
 |---|---|
-| oxygen below 0.50 | `HDS_WaterSubmersion` - the drowning variant. Up to Moving -0.65, Manipulation -0.20 and **Breathing -0.50** at full submersion. This is what makes an unprotected pawn collapse. |
-| oxygen 0.50 or more | `HDS_WaterSubmersion_Suited` - sealed. Movement and fine work still suffer, breathing does not. |
-| oxygen **and** pressure both at 1.0 | No hediff at all. Water that cannot reach the body cannot slow it either. |
+| oxygen below 0.50 | `HDS_WaterSubmersion`, the drowning version. Up to Moving -0.65, Manipulation -0.20 and **Breathing -0.50** at full submersion. This is what makes an unprotected pawn collapse. |
+| oxygen 0.50 or more | `HDS_WaterSubmersion_Suited`. Movement and fine work still suffer, breathing does not. |
+| oxygen **and** pressure both at 1.0 | Nothing at all. Water that cannot reach the body cannot slow it down either. |
 
-Two things worth knowing:
+- **Only oxygen decides which one you get.** Pressure resistance reduces barotrauma and nothing
+  else: a suit with 1.0 pressure and 0.2 oxygen still drowns its wearer.
+- **Full immunity needs both stats at 1.0.** The abyssal gene and the complete dive kit (suit +
+  helmet + tank) get there. A partial kit never does.
 
-- **Only oxygen picks the variant.** Pressure resistance never changes which hediff you get; it
-  reduces barotrauma. A suit at 1.0 pressure and 0.2 oxygen still drowns its wearer.
-- **Full immunity needs both stats at 1.0**, which is why HDS's own gene sits at exactly 1.0 / 1.0
-  and why the complete dive kit (suit + helmet + tank) or the full patched vacsuit set gets there
-  too. A partial kit never does.
-
-The thresholds live in `HDS_EnvironmentConfig` as `Submersion_SuitedOxygenThreshold` and
+The two thresholds live in `HDS_EnvironmentConfig`, as `Submersion_SuitedOxygenThreshold` and
 `Submersion_ImmunityThreshold`.
 
 ---
@@ -302,32 +355,26 @@ piece (normally the body piece); the companion piece carries no protection exten
 | `oxygenProtection` | `1.0` | Added once the set is complete. |
 | `pressureProtection` | `1.0` | Added once the set is complete. |
 
-The set bonus is evaluated after the normal apparel pass, and adds on top of it. Both pieces must be
-intact.
+The bonus is added after the normal apparel pass, on top of it. Both pieces have to be intact.
 
-Consider whether you need it. Splitting the numbers the vanilla way - suit 0.4, helmet 0.6 through
-`equippedStatOffsets` - gets you "only the pair fully seals" with no extension at all, and each
-piece then honestly reports what it does on its own. The set bonus is for the stricter rule where
-half the set must be worth exactly nothing.
-
-No shipped HDS kit uses it any more: the steampunk suit and helmet and the two patched vacsuit
-pieces were all converted to split `equippedStatOffsets`. The extension stays supported for kits
-that want the hard gate.
+**Check whether you really want this.** Splitting the numbers the vanilla way - suit 0.4, helmet 0.6
+through `equippedStatOffsets` - already means "only the pair fully seals", needs no extension, and
+lets each piece report what it does on its own. Reach for the set bonus only when half the kit must
+be worth exactly nothing. No HDS kit uses it; they all split their numbers instead.
 
 ---
 
 ### 2a. The diver light
 
-Deep maps are dark. A diver whose gear seals them carries a light that feeds the vanilla glow grid,
-so the seafloor around them reads as brightly lit as the patch under a surface aperture.
+Deep maps are dark, so a diver in sealed gear carries a light. It feeds the vanilla glow grid, which
+means the seafloor around them lights up like the patch under a surface aperture.
 
-**Your dive suit gets this for free.** If a pawn's worn apparel supplies at least `0.75`
-`HDS_OxygenSupply` **and** `0.75` `HDS_PressureResistance`, they light up - no extension, no
-reference to the HDS assembly. Half a kit stays dark, which is deliberate: the light is the reward
-for a finished outfit.
+**Your dive suit gets this for free.** Worn apparel supplying at least `0.75` `HDS_OxygenSupply`
+**and** `0.75` `HDS_PressureResistance` lights up on its own - no extension, no assembly. Half a kit
+stays dark, on purpose: the light is the reward for finishing the outfit.
 
-Note the gate is what the pawn is **wearing**. A gene or a hediff that grants full protection does
-not light anything up - breathing water is not the same as carrying a lamp.
+Only worn gear counts. A gene or hediff that grants full protection lights nothing - breathing water
+is not the same as carrying a lamp.
 
 Use `DiverLightExtension` when you want to change that light or opt out of it:
 
@@ -352,12 +399,12 @@ Use `DiverLightExtension` when you want to change that light or opt out of it:
 | `overlightRadius` | *(def default, 3)* | Fully-lit core radius in cells. Negative keeps the default. |
 | `glowColor` | *(def default, warm near-white)* | Written like any glower def: `(255,244,210,0)`. Left out keeps the default. |
 
-Put it on the piece that carries the lamp - both HDS helmets declare it, their suits do not. When
-several worn pieces declare a light, the largest radius wins; wearing a second lamp never makes a
-diver dimmer. Broken apparel (0 hit points) contributes nothing, same as on the protection side.
+Put it on the piece that carries the lamp - both HDS helmets declare it, the suits do not. If
+several worn pieces declare a light, the largest radius wins, so a second lamp never makes a diver
+dimmer. Broken apparel (0 hit points) contributes nothing, same as on the protection side.
 
-The defaults live on the `HDS_DiverLightGlower` ThingDef, so a patch to that def retunes every diver
-light that does not override the value itself.
+The defaults sit on the `HDS_DiverLightGlower` ThingDef. Patch that def and you retune every diver
+light that has not overridden the value itself.
 
 ---
 
@@ -386,36 +433,41 @@ no code:
 </GeneDef>
 ```
 
-RimWorld renders `statOffsets` itself, so the numbers appear in the gene tooltip, in the xenotype
-editor and in the pawn's Character tab without HDS doing anything. A gene whose effect lives in
-code instead shows an empty tooltip and teaches the player nothing.
+RimWorld draws `statOffsets` itself, so your numbers show up in the gene tooltip, in the xenotype
+editor and in the Character tab without HDS doing anything. Put the effect in code instead and the
+tooltip stays empty.
 
-That is exactly how HDS's own gene is built. It ships one, `HDS_Gene_AbyssalAdaptation`
-(label "abyssal adaptation"), at 1.0 on both stats and with no code behind it - so a gene you
-write by hand is treated identically. Share its `HDS_AbyssalAdaptation` exclusion tag if yours is
-a spectrum variant that should not stack with it, the way `VacuumResistance_Partial` and
-`VacuumResistance_Total` share theirs.
+HDS's own two genes are built exactly this way, on the ladder Odyssey uses for vacuum. A gene you
+write by hand is treated identically, and these two give you anchor points to balance against:
 
-`HDS_Gene_SubmergeResistance` was removed - it was the same adaptation at half effect, and the
-abyssal gene required it as a prerequisite, so the pair read as two genes for one idea. Saves and
-xenotypes naming it are redirected to `HDS_Gene_AbyssalAdaptation` on load. Its exclusion tag
-`HDS_SubmergeResistance` is still listed on the surviving gene alongside the current one, because
-tags are plain strings that no back-compatibility pass rewrites - a gene of yours written against
-the old tag keeps excluding correctly, but use `HDS_AbyssalAdaptation` in anything new.
+| Gene | Both stats | Cpx | Met | Arc | Vanilla counterpart |
+|---|---|---|---|---|---|
+| `HDS_AbyssalAdaptation_Partial` ("submerge resistant") | 0.45 | 1 | -1 | - | `VacuumResistance_Partial` (0.45, cpx 1, met -1) |
+| `HDS_AbyssalAdaptation_Total` ("abyssal adaptation") | 1.0 | 3 | 0 | 1 | `VacuumResistance_Total` / breathless (cpx 3, arc 1) |
 
-`GeneUnderwaterExtension` was the older way to say this and has been removed. If you carried one,
-move its `oxygenProtection` / `pressureProtection` into `statOffsets` under the two stat names -
-and note the combination rule changed with it: the extension took the best value across genes,
-`statOffsets` sum. A gene meant to lift a 0.50 species to 0.75 declares `0.25` now, not `0.75`.
+The partial gene cannot dive on its own - it wants a helmet or half a kit on top, just like a
+partially vacuum-resistant pawn in space. The full one is archite because it is complete immunity to
+an environment, which is the same reason breathless is.
+
+Both genes carry the **shared `exclusionTags` entry** `HDS_AbyssalAdaptation`. Carry it too if yours
+is a variant that should not stack with either of them. There is no prerequisite between the two on
+purpose: a prerequisite would force every third-party aquatic gene to drag ours along, while a tag
+simply lets yours replace them.
+
+Two things to keep in mind when you pick numbers:
+
+- **These genes move oxygen and pressure together**, unlike the vacuum rule in
+  [section 1](#1-apparel-oxygen-and-pressure-protection), which only ever grants air. A body rebuilt
+  for the deep sea is rebuilt against the water column too; a vacuum seal never is.
+- **`statOffsets` add up.** A gene meant to lift a species from 0.50 to 0.75 declares `0.25`.
 
 ---
 
 ## 4. Races and animals: naturally aquatic
 
-Goes on the **race ThingDef**, not on a PawnKindDef. Works for humanlikes and animals alike.
-
-It is `statBases`, which is how vanilla makes insects immune to vacuum. No extension, and the
-species' resistance is visible in its info card:
+This goes on the **race ThingDef**, never on a PawnKindDef, and works for humanlikes and animals
+alike. It is plain `statBases` - the same place vanilla makes insects immune to vacuum - so the
+species' resistance shows up in its info card:
 
 ```xml
 <ThingDef ParentName="AnimalThingBase">
@@ -427,42 +479,45 @@ species' resistance is visible in its info card:
 </ThingDef>
 ```
 
-**`HDS_OxygenSupply` at `1.0` is also the "this species belongs in water" declaration.** A species
-that supplies itself with all of its own air breathes water, so HDS treats it as naturally aquatic:
-the hazard tick skips it entirely, and the "aquatic animals only breed in water" rule applies to it.
-There is no separate switch to set. Anything below `1.0` is a species that copes in the shallows and
-is in trouble deeper down, which is what a partial value is for.
+**`HDS_OxygenSupply` at `1.0` also means "this species belongs in water".** A creature that supplies
+all of its own air breathes water, so HDS treats it as naturally aquatic: the hazard tick skips it,
+and the "aquatic animals only breed in water" rule applies. There is no separate switch. Anything
+below `1.0` is a species that copes in the shallows and struggles deeper down, which is exactly what
+a partial value is for.
 
-`RaceUnderwaterExtension`, with its `isAquatic` / `oxygenProtection` / `pressureProtection` fields,
-was the older way to say all of this and has been removed. Move the two numbers into `statBases`;
-`isAquatic` needs no replacement, since full oxygen now carries that meaning by itself.
+**It has to stand on the def.** The vacuum rule from
+[section 1](#1-apparel-oxygen-and-pressure-protection) applies to living pawns, never to a def-level
+read. So an insect, an Anomaly entity or an Odyssey drone reads 100% oxygen supply as a pawn and is
+still not an aquatic species. That is a promise, not an accident: being able to breathe and
+belonging in the water are separate claims, and only the second one takes a creature off the hazard
+tick.
 
-> **This does not decide where the species spawns.** Where an animal appears is decided purely by
-> the zone registration in [section 6](#6-animals-registering-spawns). The two values here decide
-> whether it *survives* wherever it actually ends up: spawned, tamed and walked down by a caravan,
-> or wandering in from another zone. A value below `1.0` means the species takes depth-scaled
-> hazard damage in the deeper zones, not that it is kept out of them.
+There is no "is aquatic" flag to set anywhere. Full oxygen supply says it.
 
-> **You often do not need this for animals.** Any animal registered through
-> [section 6](#6-animals-registering-spawns) is added to an internal survival whitelist, because
-> `WeightedAnimal.aquatic` defaults to `true`. Set `<aquatic>false</aquatic>` on the entry if you
-> deliberately want a land animal that suffocates. Declare the stats above when you want the
-> species to survive underwater *without* being registered as a spawner, or when you deliberately
-> want a fragile species that can be hurt by depth.
+> **This is about survival, not about spawning.** Where an animal appears is decided by the zone
+> registration in [section 6](#6-animals-registering-spawns). These two numbers decide whether it
+> survives wherever it ends up - spawned, tamed, walked down by a caravan, or wandering in from
+> another zone. Below `1.0` the species takes depth-scaled damage in the deeper zones; it is not
+> kept out of them.
 
-> **Submarine traders and visitors bring no animals at all**, aquatic or not. The trader and
-> visitor incidents strip every animal out of an arriving party before anyone is put on the map,
-> by shuttle and by pod alike, and move a trade caravan's stock onto the trader so nothing is lost
-> with the carriers. The vehicle is the pack animal. Registering an aquatic species here does not
-> change that - it decides what survives on the sea floor, not who comes visiting.
+> **For animals you usually do not need this at all.** Anything registered through
+> [section 6](#6-animals-registering-spawns) already survives, because `WeightedAnimal.aquatic`
+> defaults to `true`. Use `<aquatic>false</aquatic>` on the entry for a land animal that should
+> suffocate. Declare the stats above when the species should survive *without* being registered as a
+> spawner, or when you want it fragile enough to be hurt by depth.
+
+> **Submarine traders and visitors bring no animals**, aquatic or not. Both incidents strip every
+> animal out of an arriving party before anyone lands, and move a trade caravan's stock onto the
+> trader so nothing is lost with the carriers. The vehicle is the pack animal. Registering an
+> aquatic species does not change that.
 
 ---
 
 ## 5. Custom depth hazards
 
-Register any HediffDef as a depth-scaled hazard. HDS applies, scales and removes the severity for
-you, roughly every 250 ticks. Anything beyond severity (organ damage, thoughts, capacity offsets)
-belongs in your HediffDef stages or your own code.
+Any HediffDef can become a depth-scaled hazard. HDS then applies, scales and removes its severity
+for you, about every 250 ticks. Everything beyond severity - organ damage, thoughts, capacity
+offsets - belongs in your own stages.
 
 ```xml
 <HediffDef>
@@ -500,26 +555,25 @@ thresholds. The example above starts in the Twilight zone and peaks at Midnight.
 
 ### `severityPerCheck` is a net rate
 
-Give your hediff a `HediffCompProperties_SeverityPerDay` with a negative rate: that is how a pawn
-who leaves the depth band recovers, and HDS has no separate recovery number of its own.
+Give your hediff a `HediffCompProperties_SeverityPerDay` with a negative rate. That is how a pawn
+recovers after leaving the depth band - HDS has no recovery number of its own.
 
-**It does not eat into `severityPerCheck`.** While the pawn is exposed HDS adds your declared
-`severityPerDay` back on top, so what you wrote is what accrues. Do not pre-compensate for it.
+**The two do not fight each other.** While the pawn is exposed, HDS adds your `severityPerDay` back
+on top, so `severityPerCheck` is exactly what accrues. Do not pre-compensate for the recovery rate.
 
-That matters most with `individualSensitivity`, because sensitivity scales the accumulation and
-nothing scales the recovery. If the two rates were left to fight, a sensitivity range would not
-scale the hazard - it would flip the sign of the net rate partway through the range, and the
-resistant end of your roster would never accumulate anything at all.
+This matters most with `individualSensitivity`: sensitivity scales the accumulation, nothing scales
+the recovery. If the rates were left to cancel each other out, the resistant end of your roster
+would never accumulate anything at all.
 
-Severity **above** the current depth's cap is left to your `severityPerDay` to walk down rather
-than being clamped, so a pawn ascending out of deep water carries the illness up with them instead
-of losing it the instant the new map loads. A hediff with no `severityPerDay` comp is clamped
-instead - there would otherwise be nothing to bring it back down.
+Severity **above** the current depth's cap is walked down by your `severityPerDay` instead of being
+clamped, so a pawn ascending out of deep water carries the illness up with them rather than losing
+it the moment the new map loads. A hediff without a `severityPerDay` comp is clamped instead -
+nothing else would bring it back down.
 
 ### 5a. Mechanoids: depth limits
 
-Mechanoids do not get hypoxia and do not get `HDS_Pressure`; they get `HDS_MechHullCrush`, driven
-by a separate table keyed on weight class. How deep your mech survives is one entry:
+Mechanoids get neither hypoxia nor `HDS_Pressure`. They get `HDS_MechHullCrush`, from a separate
+table keyed on weight class. How deep your mech survives is one entry:
 
 ```xml
 <HDS_MechDepthRulesDef>
@@ -546,10 +600,10 @@ by a separate table keyed on weight class. How deep your mech survives is one en
 | `severityRampMeters` | `500` | Metres past the limit that count as one full dose. Larger = gentler slope. |
 
 The default table runs **opposite to combat strength**: light mechs go deepest (5000 m), then
-medium (2500 m), heavy (600 m), ultraheavy (100 m). That is the real physics - hoop stress in a
-pressure hull is `P x r / t`, so for a given wall thickness the larger hull fails first, and a
-centipede is the worst possible pressure vessel. It is also the better game: a deep colony keeps
-its light utility mechs and its labour but cannot field a heavy mech army in the abyss.
+medium (2500 m), heavy (600 m), ultraheavy (100 m). That is real physics - a bigger hull fails first
+at the same wall thickness, which makes a centipede the worst possible pressure vessel. It also
+plays better: a deep colony keeps its light utility mechs and its labour, but cannot field a heavy
+mech army in the abyss.
 
 **Where a modded mech lands if you do nothing.** Resolution runs race, then weight class, then
 catch-all, so every mech gets an answer:
@@ -561,21 +615,21 @@ catch-all, so every mech gets an answer:
 | Sets no weight class at all | Catch-all: 2500 m. Same as most vanilla mechanoids. |
 | Needs something specific either way | Ship a `races` entry. **A `races` entry beats every weight-class rule, including ours** - naming a race is the narrow, deliberate statement. |
 
-So a modded mech is never silently exempt and never needs HDS to know about it in advance. The
-only case that needs a decision from you is a mech whose pressure rating genuinely does not follow
-from its size - a purpose-built deep-sea hauler, say - and that is the `races` entry.
+No modded mech is ever silently exempt, and none of this needs HDS to know about your mod in
+advance. The one case that needs a decision from you is a mech whose pressure rating does not follow
+from its size - a purpose-built deep-sea hauler, say. That is what the `races` entry is for.
 
-Three things worth knowing before you tune this:
+Three things to know before you tune this:
 
 - **The lever is the depth compensator.** The limit only applies in open water. A mech standing in
   a room that is pressurised takes nothing at any depth, and existing hull crush heals off on its
   own, so a mech pulled inside before it is destroyed recovers. Partial compensation scales the
   load down proportionally.
-- **An entry naming neither a race nor a weight class is a catch-all.** It matches any mech and is
-  sorted behind every specific entry, so it cannot shadow yours. HDS ships one, because
-  `mechWeightClass` is optional on a race and most vanilla mechanoids never set it - without the
-  catch-all a pikeman would have no limit at all. Only the first catch-all in load order has any
-  effect; a second is refused with a log line.
+- **An entry naming neither a race nor a weight class is a catch-all.** It matches any mech, and it
+  sorts behind every specific entry, so it can never shadow yours. HDS ships one because
+  `mechWeightClass` is optional and most vanilla mechanoids never set it - without it a pikeman
+  would have no limit at all. Only the first catch-all counts; a second is refused with a log
+  line.
 - **Additive, ours first.** You may claim a weight class or a race nobody has claimed yet; you may
   not redefine one HDS already covers. A collision is refused with a log line rather than winning
   by load order.
@@ -584,10 +638,10 @@ Three things worth knowing before you tune this:
 
 ## 6. Animals: registering spawns
 
-Registering an animal does two things at once: it makes the animal eligible for HDS wildlife
-spawning in that zone, and it whitelists the animal as underwater-survivable.
+Registering an animal does two things at once: it becomes eligible for wildlife spawning in that
+zone, and it survives underwater.
 
-There are two supported routes. Use whichever matches your situation.
+There are two routes. Use whichever fits.
 
 ### Route A: `HDS_BiomeContentDef` (bulk, recommended for your own animals)
 
@@ -632,11 +686,9 @@ Note the two ways to make an entry conditional: the vanilla `MayRequire="..."` X
 (removes the node at load time) or the `<mayRequire>` child element (HDS skips the entry at
 runtime). Either works; the attribute is cleaner.
 
-> **Animals only?** `HDS_ZoneAnimalDef` is a slimmer variant of the same thing: identical `biome`
-> field and identical `animals` list, but no plants, rocks, terrain or generation tuning. Use it
-> when you are registering nothing but wildlife and would rather not have an
-> `HDS_BiomeContentDef` that is 90 percent empty. Both merge into the same per-zone pools, so you
-> can mix them freely.
+> **Only registering animals?** `HDS_ZoneAnimalDef` is the slim version: same `biome` field, same
+> `animals` list, nothing else. Use it instead of an `HDS_BiomeContentDef` that would be 90 percent
+> empty. Both merge into the same per-zone pools, so mixing them is fine.
 >
 > ```xml
 > <HDS_ZoneAnimalDef>
@@ -699,20 +751,21 @@ For a foreign mod's animal, add the extension by patch and gate the whole operat
 ```
 
 If the target def has no `<modExtensions>` node yet, use `PatchOperationAddModExtension` instead of
-`PatchOperationAdd`. HDS's own `Patches/HDS_VacsuitOxygen.xml` is a working example of that form.
+`PatchOperationAdd`. HDS's own `Patches/HDS_VacsuitPressure.xml` shows the same problem solved for a
+plain field: a `PatchOperationConditional` that appends to `equippedStatOffsets` when the node
+exists and creates it when it does not.
 
 HDS ships ready-made cross-mod registrations for several fish mods, one folder per target mod
 under `Mod/HorizonsDeepsea/Mods/`. Each of those folders is only read when its mod is active -
-see `Mod/HorizonsDeepsea/loadFolders.xml`, which is also where you add your own. Read
+see `Mod/HorizonsDeepsea/LoadFolders.xml`, which is also where you add your own. Read
 `Mod/HorizonsDeepsea/Mods/_TEMPLATE_CrossMod_AnimalSpawn.xml` for a full worked example; it sits
 directly in `Mods/`, which is never loaded, so the template itself registers nothing.
 
 ### How many spawn: nothing here, by design
 
-Registering species says *what* can spawn, never *how much*. A content def has no population field
-at all, and that is deliberate: any number of content mods may widen a zone's species pool, because
-variety is chosen per spawn and costs nothing, and none of them can raise how much life the zone
-holds.
+Registering species says *what* can spawn, never *how much*. There is no population field on a
+content def at all. That way any number of mods can widen a zone's species pool - variety is picked
+per spawn and costs nothing - without any of them raising how much life the zone holds.
 
 Both quantities are vanilla's own fields on the **BiomeDef**, read directly by vanilla's spawners:
 
@@ -742,31 +795,28 @@ without correcting for body size: a muffalo is `ecoSystemWeight` 1.1 and a guppy
 density buys eleven times as many fish as muffalo. The reference comment in
 `1_HDS_BiomeDef_Sunlight.xml` carries the full reasoning and the real-ocean depth curve behind it.
 
-> **This replaced an HDS-owned headcount** (`animalsPer10kCells` / `plantsPer10kCells` on
-> `HDS_BiomeContentDef`), removed in 2026-07. If your def sets either field it will now fail to
-> parse - delete the line. Two things were wrong with it: the animal conversion averaged the
-> `ecoSystemWeight` of whatever pool happened to be installed, so a content-mod-heavy game silently
-> ran several times denser than the zone was tuned for, and a cross-mod def could claim a zone's
-> whole population on a first-wins basis. If you own a biome and want a different population, author
-> `animalDensity` / `plantDensity` on that BiomeDef.
+> **There are no `animalsPer10kCells` / `plantsPer10kCells` fields.** If you set them on a content
+> def it will fail to parse. Population belongs to the biome: if you own one and want it busier,
+> author `animalDensity` / `plantDensity` on that BiomeDef.
 
 ### Who spawns what: HDS or vanilla
 
 The two halves are handled differently, on purpose.
 
-**Ongoing wildlife is vanilla's.** `WildAnimalSpawner` draws from `BiomeDef.wildAnimals` weighted by
+**Ongoing wildlife is vanilla's.** `WildAnimalSpawner` draws from `BiomeDef.wildAnimals` by
 commonality - exactly the pool your registration fills - and aims at `animalDensity`. Two things it
-cannot do underwater are patched rather than replaced: it looks for a reachable **map-edge** cell,
-which a sealed cavern map has none of (`Patch_RCellFinder_UnderwaterAnimalEntry` and
-`Patch_RCellFinder_UnderwaterAnimalMapGen` redirect that to an interior cell), and its target scales
-by the map rectangle, which on a mostly-solid-rock map would cram the whole population into the
-water (`Patch_WildAnimalSpawner_HabitableAreaTarget` scales it by habitable area instead). Entries
-flagged `aquatic=false` are excluded from the injection.
+cannot do underwater are patched rather than replaced:
 
-**Plant regrowth is vanilla's.** `WildPlantSpawner` works per cell, so it has neither problem. At
-startup HDS copies the plant lists into `BiomeDef.wildPlants` and then leaves vanilla in charge of
-regrowth at the biome's own `plantDensity`. These vanilla biome fields therefore do
-real work on underwater maps:
+- It looks for a reachable **map-edge** cell, and a sealed cavern map has none. HDS redirects that
+  to an interior cell.
+- Its target scales with the map rectangle, which on a mostly-solid-rock map would cram the whole
+  population into the water. HDS scales it by habitable area instead.
+
+Entries flagged `aquatic=false` are left out of the injection.
+
+**Plant regrowth is vanilla's too.** `WildPlantSpawner` works per cell, so it has neither problem.
+HDS copies the plant lists into `BiomeDef.wildPlants` at startup and leaves regrowth to vanilla at
+the biome's own `plantDensity`. So these vanilla biome fields do real work down here:
 
 | Field | Effect |
 |---|---|
@@ -787,40 +837,40 @@ correction to vanilla's ongoing target.
 
 #### Making your plant regrow underwater
 
-Vanilla's growth-season test (`PlantUtility.GrowthSeasonNow`) reads the **current** temperature of
-the cell against the plant's `minGrowthTemperature` / `maxGrowthTemperature`, so a zone on
-`constantOutdoorTemperature` passes it on its own and needs no patch. That value is not authored in
-the BiomeDef XML: the zone ladder in `HDS_EnvironmentConfig` is stamped onto every zone biome at
-startup (`OceanZoneUtility.ApplyZoneTemperaturesToBiomeDefs`), so the map, the world tile and the
-`GameCondition_Underwater` offset can only ever state one temperature. What that means in practice:
-Sunlight sits at 20 degrees and Twilight at 8, so plants regrow there, while the temperature is not
-actually constant either - a Cold Current drives the map to -20 degrees and a Hot Current the other
-way. Under those events growth stops, plants go leafless and the ones flagged `dieIfLeafless` die,
-exactly as on the surface.
+Vanilla decides whether plants grow by comparing the cell's **current** temperature against the
+plant's `minGrowthTemperature` / `maxGrowthTemperature`. In the shallow zones that test passes by
+itself and needs no patch from you.
 
-Because that gate cannot see which plant is being placed, the per-species check happens at startup
-instead, and a plant that would not survive is **not** handed to vanilla:
+Where a map sits is not fixed per zone, though. Water temperature is built from **depth and
+latitude** together (`Core.OceanDepth.OceanTemperature`): a sunlit reef runs from about 30 degrees in
+the tropics down to the freezing point of sea water inside the polar circle, the thermocline washes
+most of that difference out, and from the midnight zone down every map reads the same 4 to 1.5
+degrees wherever it lies. So a plant that regrows happily on an equatorial shelf may sit at growth
+rate zero on a polar one, and that is the intended difference between two colonies. Weather moves it
+further: a Cold Current drives the map to -20 degrees and a Hot Current the other way; growth stops,
+plants go leafless, and the ones flagged `dieIfLeafless` die, exactly as on the surface.
+
+That temperature test cannot see *which* plant is being placed, so the per-species check happens
+once at startup instead - and it has no tile to ask, so it judges against the zone's **reference**
+temperature (20 / 8 / 4 / 2 / 1.5 degrees, the mid-latitude figure). A plant that could not survive
+the zone is never handed to vanilla:
 
 | Your plant needs | Or it is rejected because |
 |---|---|
 | `plant.growMinGlow` at or below the daylight glow the zone actually delivers (0.90 Sunlight, 0.50 Twilight, 0.40 Midnight, 0.30 Abyssal, 0.20 Hadal), or `cavePlant true` | the zone never gets that bright, so the plant would sit at growth rate zero forever |
 | not `plant.dieIfLeafless`, if the zone is colder than the leafless threshold | it would go leafless and then die |
 
-A rejected plant is not lost: HDS's own spawner still places it, at a fixed growth stage. But it
-will not regrow, so if you want it to come back, set `growMinGlow` to 0. The log names the plant,
-the biome and the reason.
-
-Note this check is about the zone's **baseline**, not about surviving events. A Cold Current can
-still wipe out a `dieIfLeafless` plant that passed the check - that is the event working, and
-vanilla handles the dying and the regrowth afterwards on its own.
+A rejected plant is not lost. HDS's own spawner still places it at a fixed growth stage; it just
+never regrows. Set `growMinGlow` to 0 if you want it to come back. The log names the plant, the
+biome and the reason.
 
 ---
 
 ## 7. Plants, rocks, terrain and ores
 
-All four live in the same `HDS_BiomeContentDef` as animals. You can put them in the same def or in
-separate defs; everything merges per zone. This is also where HDS keeps its own zone content, so
-what you write here sits next to what the base mod writes and follows the same rules.
+All four live in the same `HDS_BiomeContentDef` as animals - same def or separate defs, everything
+merges per zone. HDS keeps its own zone content here too, so what you write sits beside what the
+base mod writes and plays by the same rules.
 
 ```xml
 <Defs>
@@ -886,8 +936,7 @@ dedicated aquatic-zone mod if you want farming down here.
 What HDS does provide is the data such a mod needs. `sowable` on a plant entry declares "this plant
 is a crop of this zone", and it is per zone on purpose: a species is a crop exactly where it already
 grows wild. HDS itself ships exactly one - tube coral, which is sowable from Twilight down. Kelp is
-wild-only: it has no harvest at all since the organic chain was removed, so it is not a crop
-anywhere.
+scenery: it has no harvest, so it is not a crop anywhere.
 
 | Where | What | Why |
 |---|---|---|
@@ -903,13 +952,13 @@ Read it back from `HDS_BiomeContentDef`, all three static and safe to call after
 | `IsSowableAnywhere(ThingDef)` | Is it an underwater crop in **any** zone - the cheap "belongs in water" test. |
 | `LowestSowableFertilityMin(string biomeDefName)` | Lowest `fertilityMin` among that zone's crops, or `float.MaxValue` if it has none. |
 
-That last one exists for the fertility problem specifically. Vanilla refuses a growing zone on
-anything below potato's `fertilityMin` (0.9, the default every cultivated plant inherits), and the
-sea floor is sand at 0.10 and gravel at 0.7 - practically the whole map fails. The number that
-actually matters down here is the lowest bar among the zone's own crops, because a plant that asks
-nothing of the ground (tube coral sets `fertilityMin` 0 and `fertilitySensitivity` 0) can live on bare
-rock. Use `HDS_SubmergedCellUtility.IsSubmerged(map, cell)` to tell flooded sea floor from a drained,
-sealed room - the latter is ordinary farmland and should keep playing by ordinary rules.
+That last one is there because of fertility. Vanilla refuses a growing zone on anything below
+potato's `fertilityMin` of 0.9, which every cultivated plant inherits - and the sea floor is sand at
+0.10 and gravel at 0.7, so practically the whole map fails. What matters down here is the lowest bar
+among the zone's own crops: tube coral sets `fertilityMin` 0 and lives on bare rock.
+
+Use `HDS_SubmergedCellUtility.IsSubmerged(map, cell)` to tell flooded sea floor from a drained,
+sealed room. The room is ordinary farmland and should keep playing by ordinary rules.
 
 ### How terrain is chosen
 
@@ -1015,11 +1064,12 @@ a terrain **to be** water, this one declares where a terrain is **generated**.
 </ThingDef>
 ```
 
-All three extensions work the same way: they are the single-def shortcut, the content def is the
-bulk route, and both feed the same merged list. Use the content def when you want to register
-something you do not own - a vanilla terrain, or another mod's plant - because you cannot put a
-mod extension on a def that is not yours without a patch. Neither route carries a `requiredMod`
-field; put `MayRequire` on the patch or on the file instead.
+All three extensions work the same way. They are the shortcut for a single def you own; the content
+def is the bulk route. Both feed the same merged list.
+
+Use the content def for anything you do **not** own - a vanilla terrain, another mod's plant -
+because a mod extension has to sit on your own def. Neither route has a `requiredMod` field: put
+`MayRequire` on the patch or on the file instead.
 
 ### 7a. Diseases: a zone's illness pool
 
@@ -1045,12 +1095,13 @@ throw, never **how often** it rolls.
 | `commonality` | `100` | Relative weight inside the zone's pool, on vanilla's scale. |
 | `requiredMod` | *(empty)* | Package ID that must be active for the entry to count. Empty means always. |
 
-`HDS_BiomeContentDef.InjectDiseasesIntoBiomeDefs` projects the merged list onto `BiomeDef.diseases`
-at startup, so third-party readers see it on the biome like any vanilla one. The **rate** is
-`diseaseMtbDays` on the zone BiomeDef and is not extensible from a content def - HDS sets it per zone
-(55 / 70 / 85 / 100 / 120 days from Sunlight down to Hadal), on the same reasoning as
-[how many spawn](#how-many-spawn-nothing-here-by-design): widening a pool is free, changing the rate
-is a balance decision that must stay in one place.
+The merged list is projected onto `BiomeDef.diseases` at startup, so other mods read it off the
+biome like any vanilla one.
+
+The **rate** is not yours to set. `diseaseMtbDays` lives on the zone BiomeDef (55 / 70 / 85 / 100 /
+120 days from Sunlight down to Hadal), for the same reason as
+[population](#how-many-spawn-nothing-here-by-design): widening a pool is free, changing how often it
+fires is a balance decision and stays in one place.
 
 Two things HDS deliberately keeps out of its own lists, worth matching unless you have a reason not
 to: insect-vector diseases (there are no mosquitoes at 3000 m) and livestock diseases (nothing down
@@ -1363,11 +1414,12 @@ world-map texture from the biome named in `sourceBiome`, and - since that biome 
 `BiomeUnderwaterExtension` - settling or diving on such a tile now generates a map with the source
 biome, not with the plain depth zone. What the player sees on the globe is what they land in.
 
-Both halves are required. Without `BiomeUnderwaterExtension` on the source biome, HDS refuses the
-substitution (logs a warning and falls back to the depth zone), because depth, lighting and every
-zone-suffixed lookup would have nothing to resolve against. And because there is a single shared
-ocean layer, the substitution only applies to the zone your source biome resolves to: diving deeper
-below your tile correctly yields the next zone's biome, not yours again.
+You need both halves. Without `BiomeUnderwaterExtension` on the source biome, HDS refuses the
+substitution and falls back to the depth zone with a warning - depth, lighting and every
+zone-suffixed lookup would have nothing to resolve against.
+
+The substitution also only covers the one zone your source biome resolves to. Diving deeper below
+your tile gives you the next zone's biome, not yours again.
 
 HDS's own workers are in `Core/World/BiomeWorkers_HDS_SubBiomes.cs`, and the two shipped cross-mod
 tiles (`HDS_Sub_TidewrackReef`, `HDS_Sub_LotusWilds` in `Defs/BiomeDefs/HDS_SubBiomes.xml`) are a
@@ -1393,21 +1445,17 @@ mods HDS has never seen:
 
 ### Banning a building: there is no switch for this
 
-`BuildingBannedUnderwaterExtension` **has been removed.** It let any def declare itself unbuildable
-down here, which was a second modder-facing control for an axis that already had one, pointing the
-other way. If your mod still ships one, delete it - it is ignored, and nothing replaces it one-to-one.
+You cannot mark a building as unbuildable underwater, and that is deliberate - the question is
+answered by what the building is made of and what it does:
 
-What decides the question now:
-
-- A building that would merely **corrode** is buildable and corrodes. The material decides, through
+- A building that would merely **corrode** stays buildable and corrodes. Its material decides, via
   `HDS_MaterialPressureRulesDef`.
-- A building that **physically cannot work** down here is refused by the power-source check above,
-  which asks what the thing *does* (`CompPowerPlantSolar` / `Wind` / `Water`) rather than what it is
-  called. That covers modded solar panels without anyone registering them.
-- `BuildingResistWaterExtension` is the single remaining opt-in, for outdoors and for water immunity.
-
-The `HDS.Building.BannedUnderwater` translation key still exists but is no longer used by this path;
-the power-source refusal reports `HDS.Building.PowerSourceBanned` instead.
+- A building that **physically cannot work** down here is refused by the power-source check above.
+  That check asks what the thing *does* (`CompPowerPlantSolar` / `Wind` / `Water`), not what it is
+  called, so modded solar panels are covered without anyone registering them. The refusal message is
+  `HDS.Building.PowerSourceBanned`.
+- `BuildingResistWaterExtension` is the one opt-in you do get, for building outdoors and for water
+  immunity.
 
 ### Allow a building outdoors
 
@@ -1433,11 +1481,11 @@ the power-source refusal reports `HDS.Building.PowerSourceBanned` instead.
 
 The mere presence of the extension opts in, since both main fields default to `true`.
 
-Without an opt-out, anything of yours that is standing in water and **carrying current** shorts
-out: cables, batteries, generators, and consumers while they are actually drawing. Membership is
-read off your comps (`CompPowerTransmitter` / `CompProperties_Battery` / `CompPowerPlant` and their
-subclasses, or negative `PowerConsumption`), never off a def list, so you do not have to register
-anything. Nothing shorts on a dead net - if the power is out, your building just sits there.
+Anything of yours standing in water and **carrying current** shorts out: cables, batteries,
+generators, and consumers while they are actually drawing. That is read off your comps
+(`CompPowerTransmitter` / `CompProperties_Battery` / `CompPowerPlant` and their subclasses, or a
+negative `PowerConsumption`), never off a def list, so there is nothing to register. A dead net
+shorts nothing - if the power is out, your building just sits there.
 
 ### Allowing someone else's building outdoors
 
@@ -1494,17 +1542,19 @@ Set `false` to explicitly ban a weapon even when a list allows it.
 </Defs>
 ```
 
-Both tiers are also the pool arriving pawns are re-armed FROM. A trader, guard or visitor who turns
-up carrying something the map would refuse to let them fire has it swapped for a weapon out of these
-two tiers, preferring the same category (ranged for ranged). Only weapons NAMED by tier 1 or tier 2
-are ever handed out. An unlisted melee weapon is allowed to be used underwater, but that permissive
-default never puts a weapon in someone's hands - it only lets them keep the one they came with. List
-your underwater weapons in tier 2 and they show up in traders' hands by themselves.
+Both tiers double as the pool that arriving pawns are re-armed from. A trader, guard or visitor
+carrying something the map would refuse gets it swapped for a weapon from these two tiers, ranged
+for ranged where possible.
 
-There is no third tier. `HDS_UnderwaterRaidDef.allowedWeapons` was once honoured as a fallback here;
-it no longer is. That field still exists and still does its own job - picking the weapons a raider
-spawns with, see [section 14](#14-raids-incidents-and-skyfallers) - but it no longer decides what
-may be fired underwater. Use tier 1 or 2 for that.
+Only weapons **named** in tier 1 or tier 2 are ever handed out. An unlisted melee weapon may be used
+underwater, but that permissive default never puts a weapon in anyone's hands - it only lets them
+keep what they arrived with. List your underwater weapons in tier 2 and traders start carrying
+them.
+
+There is no third tier. `HDS_UnderwaterRaidDef.allowedWeapons` looks like one, but it does a
+different job: it picks what a raider spawns carrying (see
+[section 14](#14-raids-incidents-and-skyfallers)), not what may be fired down here. Use tier 1 or 2
+for that.
 
 ---
 
@@ -1610,12 +1660,13 @@ whitelisted:
 Entries are plain defNames compared as strings, so a typo is ignored without any log line - check
 yours against the actual `IncidentDef`.
 
-**Why strings and not a typed `List<IncidentDef>`?** Because a typed field makes RimWorld resolve
-the reference while defs load, and an entry naming a def nobody has installed then becomes a red
-cross-reference error that breaks the whole list. Whitelisting content from a mod your player may or
-may not be running is the normal case here, so an unmatched entry has to be a no-op instead. That is
-the trade: you can safely name any def from any mod, and in exchange nothing warns you about a typo.
-Every HDS whitelist and content table works this way.
+**Why strings and not a typed `List<IncidentDef>`?** A typed field would make RimWorld resolve the
+reference at load time, so naming a def the player does not have would turn into a red error that
+breaks the whole list. Here that is the normal case, not the exception - you are whitelisting
+content from mods that may or may not be installed.
+
+The trade: you can safely name any def from any mod, and in exchange nothing warns you about a typo.
+Every HDS whitelist works this way.
 
 An entry can also be written in long form, to gate it by depth or to lift a biome restriction:
 
@@ -1639,11 +1690,12 @@ incident is picked rather than switching it off at a hard edge.
 rejects them on the biome check before HDS ever sees them, so whitelisting alone does nothing. The
 incident's behaviour on land is untouched: the list only grows by biomes that were never in it.
 
-Which categories are gated is itself XML, through `filteredCategories` on the same def. Every loaded
-def's list is unioned, so another mod can widen the gate but never quietly punch a category out of
-it. Categories nobody lists stay vanilla: `FactionArrival` (traders, visitors, travellers),
+Which categories are gated at all is XML too, through `filteredCategories` on the same def. Every
+loaded def's list is merged, so another mod can widen the gate but never quietly punch a hole in it.
+
+Categories nobody lists behave as vanilla: `FactionArrival` (traders, visitors, travellers),
 `GiveQuest`, `Special`, `ShipChunkDrop`, `DeepDrillInfestation`, `AllyAssistance` and the diseases
-need no entry here.
+need no entry.
 
 ### Keeping a quest off the ocean floor
 
@@ -1669,18 +1721,15 @@ It is checked before the quest is ever offered. HDS ships this for `Beggars`; se
 logs which quest it was - if that line names yours, it belongs in the blacklist above. Quests that
 bring their pawns in by drop pod, shuttle or site are never touched.
 
-`OrbitalVisitor` **is** gated, and with nothing whitelisted in it that means blocked outright: an
-orbital trade ship cannot hail a colony under three kilometres of water, and `OrbitalTraderArrival`
-additionally carries `canOccurOnAllPlanetLayers=true`, so without the gate it would fire down here
-exactly as often as on the surface. Underwater trade is meant to get its own route instead. If you
-ship a deliberately underwater-capable orbital visitor, whitelist it by defName like any other
-incident.
+`OrbitalVisitor` **is** gated, and nothing is whitelisted in it, so it is blocked outright. An
+orbital trade ship cannot hail a colony under three kilometres of water - and `OrbitalTraderArrival`
+carries `canOccurOnAllPlanetLayers=true`, so without the gate it would fire down here as often as on
+the surface. Underwater trade gets its own route instead. If your orbital visitor is deliberately
+underwater-capable, whitelist it by defName like any other incident.
 
-`HDS_AllowedRaidIncidentsDef` has been removed. It only ever gated `ThreatBig`, which left the whole
-environmental set open, and everything it did is covered by `HDS_AllowedIncidentsDef` above. A mod
-still shipping one has to rename the def type; the `allowedIncidents` list inside it is unchanged.
+`HDS_AllowedIncidentsDef` covers every category. There is no separate def type for raids.
 
-What HDS itself allows today: its own eleven event incidents, plus `HDS_UnderwaterRaid`,
+What HDS itself allows: its own eleven event incidents, plus `HDS_UnderwaterRaid`,
 `Infestation`, `MechCluster` (Royalty), `ManhunterPack`, `AnimalInsanityMass`, `AnimalInsanitySingle`,
 `ShortCircuit`, `PsychicDrone`, `PsychicSoothe`, `RansomDemand`, `SelfTame`, `CropBlight`, `GillRot`
 (Odyssey), `BioluminescentSpores` (Odyssey) and `HerdMigration`, and with a
@@ -1716,14 +1765,15 @@ whitelist above never sees a map to reject them on. They are stopped one layer d
 out, rather than reaching the sea floor because it was added after HDS last looked. The shipped list
 is **empty**, so all three vanilla sky conditions are blocked by default.
 
-The usual objection to whitelisting conditions is that HDS's own darkness, depth and current effects
-are `GameCondition`s too, and a whitelist that forgot one would break the map's lighting instead of
-merely dropping an event. The **scope** closes that hole without a list to maintain: only conditions
-that a `World`-target incident can create are judged at all, and that set is computed from the def
-database at startup - every `IncidentDef` whose `targetTags` contain `World` and which names a
-`gameCondition`. HDS's own conditions are applied per map by its own code and never come from a World
-incident, so they are outside the scope by construction and can never be filtered out. In the base
-game plus every DLC the scope is exactly those three.
+The obvious worry with whitelisting conditions: HDS's own darkness, depth and current effects are
+`GameCondition`s too, so a whitelist that forgot one would break the map's lighting rather than
+merely drop an event.
+
+The gate is scoped so that cannot happen, without a list anyone has to maintain. Only conditions a
+`World`-target incident can create are judged at all - worked out from the def database at startup,
+every `IncidentDef` whose `targetTags` contain `World` and which names a `gameCondition`. HDS applies
+its own conditions per map from its own code, so they are never in scope and can never be filtered
+out. In the base game plus every DLC, that scope is exactly the three conditions above.
 
 That also means listing a condition here only does something if some World-targeted incident creates
 it. Anything arriving through a normal map incident is already governed by the incident whitelist. The
@@ -1914,17 +1964,17 @@ Field groups: water-body thresholds (`tinyBodyThreshold` ... `largeBodyThreshold
 
 Several integration points need no extension and no HDS def.
 
-**Per-zone rock and ore generation** follows a naming convention. HDS dispatches to
-`HDS_GenStep_Rocks_<Zone>` and `HDS_GenStep_Ores_<Zone>`, where `<Zone>` is the zone name with the
-`HDS_Underwater_` prefix stripped: `Sunlight`, `Twilight`, `Midnight`, `Abyssal`, `Hadal`. Patching
-those GenStepDefs changes seabed geology directly, and a modded sub-variant biome resolves to its
-equivalent zone before the lookup, so it inherits the same steps.
+**Per-zone rock and ore generation** goes by naming convention. HDS looks for
+`HDS_GenStep_Rocks_<Zone>` and `HDS_GenStep_Ores_<Zone>`, where `<Zone>` is the zone name without
+the `HDS_Underwater_` prefix: `Sunlight`, `Twilight`, `Midnight`, `Abyssal`, `Hadal`. Patch those
+GenStepDefs and you change the seabed geology directly. A modded sub-variant biome resolves to its
+zone first, so it inherits the same steps.
 
 **Adding an HDS extension to a def you do not own** is a plain patch. Use
 `PatchOperationAddModExtension` when the target has no `<modExtensions>` node, otherwise
 `PatchOperationAdd` on `.../modExtensions`. Gate the operation with `MayRequire` for the *other*
 mod, and with `MayRequire="horizons.deepsea"` if the patch should also vanish when HDS is absent.
-`Mod/HorizonsDeepsea/Patches/HDS_VacsuitOxygen.xml` is a two-operation example you can copy.
+`Mod/HorizonsDeepsea/Patches/HDS_VacsuitPressure.xml` is a conditional example you can copy.
 
 **Conditional list entries** work at two levels. The vanilla `MayRequire="Author.Mod"` attribute on
 any `<li>` removes the node at load time. Several HDS entry types additionally accept a
@@ -1933,6 +1983,39 @@ any `<li>` removes the node at load time. Several HDS entry types additionally a
 **Making HDS content buildable in your own architect tabs, changing recipes, retuning stats,
 translating labels** are all ordinary RimWorld patching against the shipped defs under
 `Mod/HorizonsDeepsea/Defs/`.
+
+---
+
+## Going further with C#
+
+Nothing on this page needs an assembly. If you already ship one, HDS is open to you as well - every
+type in it is `public`, in the `horizons.deepsea.*` namespaces, in the single `HorizonsDeepsea.dll`
+under `Mod/HorizonsDeepsea/Assemblies/`. Reference it the way you would any other mod's assembly
+(no local copy), and you can subclass its comps, StatParts and gen steps like any other.
+
+The four things most mods actually want are plain static calls:
+
+| You want to know | Call |
+|---|---|
+| How protected a pawn is right now | `Core.Health.HDS_PawnProtection.GetBothProtections(pawn, out oxygen, out pressure)` |
+| What one apparel def contributes | `Core.Health.HDS_GearProtectionUtility.OxygenProtectionOf(def)` / `PressureProtectionOf(def)` / `SealsAgainstPressure(def)` |
+| Whether a species breathes water unaided | `Core.Health.HDS_GearProtectionUtility.IsAquaticRace(raceDef)`, or `HDS_AquaticRegistry.IsAquaticAnimal(pawn)` for a live animal |
+| Whether a map is an underwater one | `Core.UnderwaterMapRegistry.IsUnderwaterMap(map)` |
+
+`GetBothProtections` is the one the hazard tick itself uses, so asking it is exactly what the mod
+asks - no chance of your check and ours disagreeing.
+
+Three things to keep in mind:
+
+- **Prefer XML where both work.** The XML surface on this page is what the guide documents and keeps
+  current. Internals are not: HDS is in alpha and classes move, get renamed or disappear between
+  builds without a migration path.
+- **Referencing the assembly makes HDS a hard dependency** for the code that touches it. Types are
+  resolved when a method first runs, not at load, so keep HDS-specific code in its own class and
+  call into it only after checking that HDS is active - then your mod still runs without it.
+- **You often do not need us at all.** Contributing to `HDS_OxygenSupply` or `HDS_PressureResistance`
+  from your own `StatPart`, comp or hediff worker is pure vanilla API. HDS reads the stat, not the
+  thing that set it.
 
 ---
 
