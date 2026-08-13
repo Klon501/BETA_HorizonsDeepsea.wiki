@@ -9,6 +9,69 @@ Copy a recipe, change the defNames, done.
 - HDS does not have to be installed: unknown `modExtensions` are ignored by RimWorld.
   See [Soft dependency](#soft-dependency).
 
+## Contents
+
+Looking for a recipe by task rather than by chapter? [I want to ...](#i-want-to-) is the same page
+indexed the other way round.
+
+**Start here**
+[About the examples](#about-the-examples) -
+[Field types](#field-types) -
+[The five zones](#the-five-zones) -
+[First integration, end to end](#first-integration-end-to-end) -
+[I want to ...](#i-want-to-)
+
+**[Pawns and gear](#pawns-and-gear)**
+[Apparel: oxygen and pressure](#apparel-oxygen-and-pressure) -
+[Suit and helmet as a set](#suit-and-helmet-as-a-set) -
+[The diver light](#the-diver-light) -
+[Genes](#genes) -
+[Aquatic species](#aquatic-species) -
+[Your own depth hazard](#your-own-depth-hazard) -
+[Dive gear sets for NPCs](#dive-gear-sets-for-npcs)
+
+**[World content](#world-content)**
+[Animals](#animals) -
+[Plants, terrain, rocks, ores](#plants-terrain-rocks-ores) -
+[Underwater crops](#underwater-crops) -
+[Diseases](#diseases) -
+[Tell HDS how a terrain behaves as water](#tell-hds-how-a-terrain-behaves-as-water) -
+[Landmarks on a map](#landmarks-on-a-map) -
+[Landmarks on the world map](#landmarks-on-the-world-map) -
+[Gen steps: where they may run](#gen-steps-where-they-may-run) -
+[Biome variants](#biome-variants) -
+[Your own biome](#your-own-biome)
+
+**[Buildings, weapons, threats](#buildings-weapons-threats)**
+[Buildings outdoors](#buildings-outdoors) -
+[Weapons](#weapons) -
+[Underwater raids](#underwater-raids) -
+[Let an incident fire underwater](#let-an-incident-fire-underwater) -
+[World conditions](#world-conditions) -
+[Skyfallers](#skyfallers) -
+[Your own ambient event](#your-own-ambient-event) -
+[Keep a quest off the sea floor](#keep-a-quest-off-the-sea-floor)
+
+**[Presentation](#presentation)**
+[Map sizes](#map-sizes)
+
+**[Patching a def you do not own](#patching-a-def-you-do-not-own)**
+[Soft dependency](#soft-dependency) -
+[No HDS API needed at all](#no-hds-api-needed-at-all) -
+[Not extensible on purpose](#not-extensible-on-purpose)
+
+**Reference**
+[C# API](#c-api) -
+[Troubleshooting](#troubleshooting)
+
+**[Background](#background)**
+[Vacuum counts as air](#vacuum-counts-as-air) -
+[Movement while submerged](#movement-while-submerged) -
+[Population and who spawns what](#population-and-who-spawns-what) -
+[Making your plant regrow](#making-your-plant-regrow) -
+[Why whitelists are strings](#why-whitelists-are-strings) -
+[Why animal incidents are safe](#why-animal-incidents-are-safe)
+
 ## About the examples
 
 Every example on this page is from one imaginary mod, so the defNames fit together and you can see
@@ -142,7 +205,6 @@ arrives some other way - tamed, hauled in by a caravan, wandering over from anot
 | Turn that light off or retune it | [The diver light](#the-diver-light) |
 | My species breathes water | [Aquatic species](#aquatic-species) |
 | My own depth-scaled illness | [Your own depth hazard](#your-own-depth-hazard) |
-| How deep my mech survives | [Mech depth limits](#mech-depth-limits) |
 | Raiders should wear my dive kit | [Dive gear sets for NPCs](#dive-gear-sets-for-npcs) |
 
 **World content**
@@ -177,8 +239,6 @@ arrives some other way - tamed, hauled in by a caravan, wandering over from anot
 
 | | Recipe |
 |---|---|
-| Many sprites from one texture | [Sprite atlases](#sprite-atlases) |
-| Bevelled hull corners | [Angled hull walls](#angled-hull-walls) |
 | Retune generated map sizes | [Map sizes](#map-sizes) |
 
 Other: [Patching a def you do not own](#patching-a-def-you-do-not-own) - [C# API](#c-api) - [Troubleshooting](#troubleshooting) - [Background](#background)
@@ -224,9 +284,27 @@ Same stats, different field depending on the source:
 - Vacuum protection **counts as air** automatically - `VacuumResistance` feeds `HDS_OxygenSupply`. Never pressure. See [Vacuum counts as air](#vacuum-counts-as-air).
 - Protection is a fraction, not a depth rating: 0.5 halves severity gain at every depth. Save 1.0 for endgame gear.
 - No mod extension anywhere can set these two values. Only the stats.
-- Standing in water also applies `HDS_WaterSubmersion`; it reads the same two numbers, nothing to declare. See [The submersion hediff](#the-submersion-hediff).
+- Sealing gear costs movement speed in water even when it keeps the pawn perfectly safe, and nothing you wear buys that back. See [Movement while submerged](#movement-while-submerged).
 
 `MayRequire="horizons.deepsea"` makes the line vanish when HDS is absent, so the same def ships to everyone.
+
+### Your gear on NPCs
+
+Protective apparel on its own is colonist equipment. It is never handed to anyone else - raiders,
+traders and visitors are dressed from dive gear **sets**, and a loose piece of apparel is not a set.
+
+Ship a [`HDS_DiveGearSetDef`](#dive-gear-sets-for-npcs) and that changes immediately: **every loaded
+set joins the NPC pool automatically**, with no whitelist and no further registration. Underwater
+raiders, map-generated site pawns and the Ideology ritual recruit can then all turn up wearing your
+kit. There are two conditions, both checked at startup:
+
+| | |
+|---|---|
+| `usableUnderwater` must be `true` | this is the opt-out - set it `false` to define a kit and keep it out of NPC hands |
+| the pieces must really reach 1.0 oxygen **and** 1.0 pressure | claimed by `fullProtection`, verified against the actual stats. A kit that falls short is refused with a config error naming the real numbers |
+
+So decide this deliberately when you build a suit: if you do not want strangers arriving in your
+gear, simply ship no set def for it.
 
 ---
 
@@ -366,6 +444,32 @@ deep.
 - For animals you usually do not need this at all: anything registered through [Animals](#animals) survives already (`aquatic` defaults to `true`).
 - Submarine traders and visitors bring **no animals** at all, aquatic or not. The vehicle is the pack animal.
 
+### Species the sea cannot touch
+
+A race on the immunity whitelist ignores every depth hazard at every depth - no oxygen channel, no
+pressure channel, no drowning. HDS ships the vanilla and Odyssey insectoids on it.
+
+This is a **whitelist, not a rule about insects**: your own insectoid is not immune until it is
+written down. Ship your own def and it merges with ours, exactly like the other whitelists.
+
+```xml
+<HDS_HazardImmuneRaceWhitelistDef>
+  <defName>MyMod_HazardImmuneRaces</defName>
+  <immuneRaces>
+    <li>AF_TrenchMite</li>
+  </immuneRaces>
+</HDS_HazardImmuneRaceWhitelistDef>
+```
+
+**Gotchas**
+
+- Entries are **race ThingDef** defNames, not PawnKindDefs, and they are compared literally. A typo
+  is silently ignored - there is no log line.
+- Immune is not aquatic. The pawn reads 100% on both stats, but it is not a sea creature and
+  nothing spawns it in the ocean for you - that is [Animals](#animals).
+- It covers the pawn, not its corpse. A corpse rots and deteriorates by the ordinary submerged
+  rules whatever the race was.
+
 ---
 
 ## Your own depth hazard
@@ -378,8 +482,8 @@ without it the hediff never heals.
 
 ```xml
 <HediffDef>
-  <defName>AF_NitrogenNarcosis</defName>
-  <label>nitrogen narcosis</label>
+  <defName>AF_AbyssalDread</defName>
+  <label>abyssal dread</label>
   <hediffClass>HediffWithComps</hediffClass>
   <isBad>true</isBad>
   <comps>
@@ -422,52 +526,6 @@ Use the [zone anchor depths](#the-five-zones) for thresholds. The example starts
 - **Ship a negative `severityPerDay` comp.** HDS has no recovery number of its own; without it the hediff never heals.
 - `severityPerCheck` is a **net** rate. While exposed, HDS adds your `severityPerDay` back on top. Do **not** pre-compensate.
 - Severity above the current cap is walked down by `severityPerDay`, so a pawn carries the illness up with them. Without the comp it is hard-clamped instead.
-
----
-
-## Mech depth limits
-
-Mechs get neither hypoxia nor pressure - they get `HDS_MechHullCrush`, keyed on weight class.
-
-```xml
-<HDS_MechDepthRulesDef>
-  <defName>AF_MechDepth</defName>
-  <classes>
-    <li>
-      <label>my pressure-rated hauler</label>
-      <races>
-        <li>AF_DeepHauler</li>
-      </races>
-      <maxDepthMeters>-1</maxDepthMeters>
-    </li>
-  </classes>
-</HDS_MechDepthRulesDef>
-```
-
-| Field | Type | Default | Meaning |
-|---|---|---|---|
-| `label` | `string` | *(empty)* | shown in log lines only |
-| `races` | `List<string>` | empty | exact race defNames. Checked **before** `weightClass` |
-| `weightClass` | `string` | *(empty)* | defName of a `MechWeightClassDef`. Plain string, so your own class works |
-| `maxDepthMeters` | `float` | `100` | depth survived in open water. `-1` = no limit |
-| `severityPerCheck` | `float` | `0.02` | severity per check per full `severityRampMeters` past the limit |
-| `severityRampMeters` | `float` | `500` | metres past the limit = one full dose. Larger = gentler |
-
-**Where your mech lands if you do nothing** (resolution: race, then weight class, then catch-all):
-
-| Your mech | Result |
-|---|---|
-| vanilla `mechWeightClass` | picks up the HDS rule. Nothing to do |
-| your own `MechWeightClassDef` | catch-all 2500 m. Ship a `weightClass` entry naming it |
-| no weight class | catch-all 2500 m |
-| needs something specific | ship a `races` entry - it beats every weight-class rule, including ours |
-
-**Gotchas**
-
-- Shipped table runs **opposite to combat strength**: light 5000 m, medium 2500 m, heavy 600 m, ultraheavy 100 m.
-- The limit only applies in **open water**. A pressurised room means zero load at any depth, and hull crush heals off.
-- Additive, ours first: you may claim an unclaimed class or race, you may not redefine one HDS covers. Collisions are refused with a log line.
-- Only the first catch-all (no race, no class) counts.
 
 ---
 
@@ -776,16 +834,19 @@ The last one exists because vanilla refuses a growing zone below potato's `ferti
 
 ---
 
-## Keep HDS content off a terrain
+## Tell HDS how a terrain behaves as water
 
-No plants, no scattered things, no wildlife on this terrain. Works for terrain you own and, by patch, for terrain you do not.
+One extension answers every terrain question HDS asks: is it water, how deep, does it slow a submerged pawn, may HDS spawn things on it. Works for terrain you own and, by patch, for terrain you do not.
 
 ```xml
 <TerrainDef>
   <defName>AF_AbyssalOoze</defName>
   <modExtensions>
     <li Class="horizons.deepsea.Core.ModExtensions.TerrainWaterExtension">
-      <blocksContent>true</blocksContent>
+      <depth>Deep</depth>
+      <category>Ocean</category>
+      <depthHint01>0.95</depthHint01>
+      <submergedMovementFactor>0.85</submergedMovementFactor>
     </li>
   </modExtensions>
 </TerrainDef>
@@ -794,11 +855,28 @@ No plants, no scattered things, no wildlife on this terrain. Works for terrain y
 | Field | Type | Default | Meaning |
 |---|---|---|---|
 | `blocksContent` | `bool` | `false` | keeps every HDS spawner off this terrain |
+| `depth` | `HDS_WaterDepth?` | derived | `None` / `Shallow` / `ChestDeep` / `Deep` |
+| `category` | `WaterCategory?` | derived | `Lake` / `River` / `Ocean`, picks the dive target's map generator |
+| `depthHint01` | `float?` | derived | 0..1, how submerged a pawn standing in it counts as |
+| `submergedMovementFactor` | `float?` | tag table | 0..1 movement multiplier, applies to sea-floor terrain too |
+
+Every field except `blocksContent` is nullable and **omitting it means "derive it"**. You only declare what HDS would get wrong.
+
+**How derivation works, so you know when you need an override**
+
+- **Water at all**: `waterBodyType != None`, or `takeSplashes`, or one of the `Water` / `Ocean` / `River` tags.
+- **`Deep`**: `passability` is `Impassable`, or `pathCost >= 200`.
+- **`Shallow`**: it carries the `ShallowWater` affordance.
+- **`ChestDeep`**: water, and neither of the above.
+- **`category`**: the `Ocean` / `River` tag, else `Saltwater` reads as `Ocean`, else `Lake`.
 
 **Gotchas**
 
-- The other way to opt a terrain out is to declare no affordance beyond Walkable, the way the abyss brink does. That only works for terrain you own; `blocksContent` also covers vanilla terrain such as Marsh.
-- **Declaring a terrain to *be* divable water is not modder-extensible.** `category`, `depthHint01` and `isDeepWater` used to live on this extension and now sit on `HDS_WaterTerrainRegistryDef` - see [Not extensible on purpose](#not-extensible-on-purpose). Do not confuse this extension with `TerrainZoneExtension`, which declares where a terrain is **generated**.
+- **A re-declared `<tags>` list replaces the parent's, it does not extend it.** This bites derivation both ways: `WaterOceanDeep` loses the inherited `Water` tag that way, and your own `ParentName="WaterDeepBase"` terrain loses it too if you declare tags of your own. Add `<li>Water</li>` back, or set `depth` explicitly.
+- The same applies to `<affordances>`. Dropping `ShallowWater` from a shallow terrain makes it derive as `ChestDeep`, which makes it divable. HDS patches `WaterMovingShallow` and `ToxicWaterMovingShallow` for exactly this reason.
+- `ChestDeep` **is divable** but does not put a pawn in the swimming pose. Wading and diving are different questions.
+- The other way to opt a terrain out of content is to declare no affordance beyond Walkable, the way the abyss brink does. That only works for terrain you own; `blocksContent` also covers vanilla terrain such as Marsh.
+- Do not confuse this extension with `TerrainZoneExtension`, which declares where a terrain is **generated**.
 
 ---
 
@@ -970,16 +1048,18 @@ Three extensions, three different questions. Picking the wrong one is the most c
 
 | Extension | Question |
 |---|---|
-| `BiomeUnderwaterExtension` | "My biome exists. Which depth zone is it?" |
+| `BiomeUnderwaterExtension` | "My biome exists. Which depth zone is it, and may it claim sea-floor tiles?" |
 | `HDS_DeepSubBiomeExtension` | "When a map is generated in zone X, may my biome replace it?" |
 | `HDS_WorldSubBiomeExtension` | "May my biome be a coloured region on the sea-floor globe?" |
 
-**1. Treat my biome as a depth zone.** Without it a map falls back to Sunlight: wrong pressure, lighting and gen steps.
+**1. Treat my biome as a depth zone.** Without it a map falls back to Sunlight: wrong pressure, lighting and gen steps. This is also the **only** thing you need to appear on the sea-floor globe - see below.
 
 ```xml
 <li Class="horizons.deepsea.Core.ModExtensions.BiomeUnderwaterExtension">
   <isUnderwaterZone>true</isUnderwaterZone>
   <equivalentZone>HDS_Underwater_Twilight</equivalentZone>
+  <worldScoreElevationOffset>0</worldScoreElevationOffset>
+  <worldScoreOffset>0</worldScoreOffset>
 </li>
 ```
 
@@ -987,8 +1067,19 @@ Three extensions, three different questions. Picking the wrong one is the most c
 |---|---|---|---|
 | `isUnderwaterZone` | `bool` | `true` | must be true |
 | `equivalentZone` | `string` | `HDS_Underwater_Sunlight` | depth, hazards, lighting and the `HDS_GenStep_*_<Zone>` lookups all follow from this |
+| `worldScoreElevationOffset` | `float` | `0` | added to the seabed depth before your own `BiomeWorker` scores a tile, see below |
+| `worldScoreOffset` | `float` | `0` | added to your worker's score, to nudge your biome against its rivals |
 
 There is no free-form `depthMeters`. Depth comes from `equivalentZone`.
+
+**Your own BiomeWorker decides where your biome sits, exactly like on the planet.** HDS runs the same rule as `WorldGenStep_Terrain.BiomeFrom` over the ocean layer: `implemented && generatesNaturally && Worker.CanPlaceOnLayer(biome, layer)`, highest score wins. The only filter HDS adds is `isUnderwaterZone`, so untagged land biomes stay out. You write no HDS worker and no HDS def - the extension above is the whole wiring.
+
+**One caveat, and it bites.** `Tile.elevation` means metres above sea level to your land worker; on the ocean layer HDS writes **seabed depth in metres** into it. Everything else - `rainfall`, `temperature`, `swampiness`, `hilliness` - carries real values you can score against unchanged. Use `worldScoreElevationOffset` to shift the depth into the band your worker expects:
+
+- `BiomeWorker_TidewrackReef` rejects `elevation > 240`. The Sunlit zone is 0-200 m deep, so the cutoff already covers it: offset `0`.
+- `BiomeWorker_LotusWilds` rejects `elevation < 300`. No Sunlit tile could ever pass, so its offset is `300`.
+
+If your biome never appears, run **HDS > Ocean sub-biome census**: it prints each candidate with the exact gate that rejected it.
 
 **2. A map-side variant of a zone.**
 
@@ -1026,15 +1117,15 @@ You normally want `BiomeUnderwaterExtension` **as well**.
 | Field | Type | Default | Meaning |
 |---|---|---|---|
 | `zones` | `List<enum OceanZone>` | empty | `Sunlit` / `Twilight` / `Midnight` / `Abyssal` / `Hadal`. Empty = all. Note the shallowest is **`Sunlit`** here, unlike the biome defName |
-| `scoreOffset` | `float` | `0` | added to your BiomeWorker's score. Currently unused, see gotcha |
+| `scoreOffset` | `float` | `0` | unused by the picker; kept for defs that carry it |
 | `sourceBiome` | `string` | *(empty)* | defName of the foreign **map** BiomeDef this tile stands in for |
 
 **Gotchas**
 
-- **BiomeWorkers are not consulted on the ocean layer right now.** `HDS_OceanLayerBuilder` overwrites every tile from the depth field, so a third-party sub-biome does not appear on the globe yet. Still worth setting: depth panel, settling and zone-suffixed lookups resolve through it.
-- `sourceBiome` makes your def a **proxy**: it borrows label and world texture from that biome, and settling or diving there generates a map with the source biome. Needs `BiomeUnderwaterExtension` on the source biome too, or HDS refuses the substitution with a warning.
+- **This is not how you reach the sea-floor globe.** Use `BiomeUnderwaterExtension` for that - your own `BiomeWorker` then competes under vanilla's rule, and no HDS-side def is involved at all. This extension marks HDS-internal tile flavours that carry content keys and zone profiles; they are deliberately never written onto a world tile.
+- `sourceBiome` makes your def a **proxy** whose map generates with the source biome instead. It still resolves in `HDS_CrossModTileBiome`, but nothing in HDS uses it any more and it does not enter the biome competition. Prefer tagging the real biome.
 - The substitution covers only the one zone your source biome resolves to. Diving deeper gives the next zone's biome.
-- Worked example: `HDS_Sub_TidewrackReef` / `HDS_Sub_LotusWilds` in `Defs/BiomeDefs/HDS_SubBiomes.xml`, workers in `Core/World/BiomeWorkers_HDS_SubBiomes.cs`.
+- Worked example for the route you actually want: `Mods/ZWBTidewrackReef/Patches/` and `Mods/ZWBLotusWilds/Patches/` - one `PatchOperationAddModExtension` each, nothing else.
 
 ---
 ---
@@ -1361,88 +1452,6 @@ Symptom without it: `could not find a legal arrival mode, current method: EdgeWa
 
 # Presentation
 
-## Sprite atlases
-
-One texture sliced into named entries with per-direction rectangles.
-
-```xml
-<Defs>
-  <HDS_AtlasDef>
-    <defName>AF_Atlas_Fish</defName>
-    <texPath>AbyssalFrontier/Things/FishAtlas</texPath>
-    <entries>
-      <li>
-        <name>lanternfish</name>
-        <south>
-          <x>0</x>
-          <y>0</y>
-          <w>64</w>
-          <h>64</h>
-        </south>
-        <north>
-          <x>64</x>
-          <y>0</y>
-          <w>64</w>
-          <h>64</h>
-        </north>
-        <east>
-          <x>128</x>
-          <y>0</y>
-          <w>64</w>
-          <h>64</h>
-        </east>
-        <dead>
-          <x>192</x>
-          <y>0</y>
-          <w>64</w>
-          <h>64</h>
-        </dead>
-      </li>
-    </entries>
-  </HDS_AtlasDef>
-</Defs>
-```
-
-| Field | Type | Meaning |
-|---|---|---|
-| `texPath` | `string` | path under `Textures`, no extension |
-| `entries` `>` `name` | `string` | entry name you reference later |
-| `south` / `north` / `east` / `west` / `dead` | rect | `x` / `y` / `w` / `h`, all `int`. Omit `west` and it is mirrored from `east` |
-| `nw` / `ne` / `sw` / `se` | rect | corner faces, used by [angled hull walls](#angled-hull-walls) |
-
-Use it with `<graphicClass>horizons.deepsea.Core.Rendering.Graphic_AtlasMulti</graphicClass>` (or `Graphic_AtlasSingle` for a non-rotating sprite). Rectangles are pixels, origin bottom-left.
-
----
-
-## Angled hull walls
-
-Any wall with `holdsRoof = true` can get automatic corner fills where two compatible walls meet at a right angle.
-
-```xml
-<ThingDef ParentName="BuildingBase">
-  <defName>AF_HullWall</defName>
-  <modExtensions>
-    <li Class="horizons.deepsea.Core.ModExtensions.AngledWallHullExtension">
-      <cornerTexPath>AbyssalFrontier/Buildings/Hull/HullPlate_Corner</cornerTexPath>
-      <cornerCompatibilityTag>AF_Hull</cornerCompatibilityTag>
-    </li>
-  </modExtensions>
-</ThingDef>
-```
-
-| Field | Type | Default | Meaning |
-|---|---|---|---|
-| `cornerTexPath` | `string` | *(empty)* | path under your `Textures`, no extension. Same sprite for all four orientations |
-| `cornerAtlasDefName` | `string` | *(empty)* | `HDS_AtlasDef` to take sprites from. Overrides `cornerTexPath` |
-| `cornerAtlasEntry` | `string` | `default` | entry name inside that atlas |
-| `cornerNWFace` / `cornerNEFace` / `cornerSWFace` / `cornerSEFace` | `string` | `nw` / `ne` / `sw` / `se` | face names inside the entry |
-| `cornerCompatibilityTag` | `string` | *(empty)* | two wall defs sharing a tag share corner fills. Empty = exact same-def match |
-| `color` | `Color` | white | **0.0 - 1.0** components, `(0.9, 0.9, 1.0, 1.0)`. Not `ColorInt` like the diver light |
-
-No transparency needed - the mesh itself is the triangle.
-
----
-
 ## Map sizes
 
 One config def, read by fixed defName `HDS_MapSizeConfig`. Patch it, do not ship a second one.
@@ -1531,11 +1540,10 @@ HDS reads only its own copy of these, so shipping your own does nothing:
 
 | What | Def | Why |
 |---|---|---|
-| Which terrain is divable water, and how deep it reads (`category`, `depthHint01`, `isDeepWater`) | `HDS_WaterTerrainRegistryDef` | an opt-in would let any puddle become a dive route |
 | Generated map sizes | `HDS_MapSizeConfigDef` | read by fixed defName |
-| Sprite atlases | `HDS_AtlasDef` | looked up by its own name, so yours serves your textures |
+| Global submerged movement (`submergedFactor`, `sealedGearFactor`, `tagFactors`) | `HDS_SubmergedMovementDef` | read by fixed defName; per-terrain movement **is** extensible, on `TerrainWaterExtension` |
 
-Incidents, ritual outcomes, material pressure rules and mech depth limits merge **additively**: a duplicate is refused with a log line instead of winning by load order. Water biome registrations (`HDS_WaterBiomeWhitelistDef`) are checked for plausibility on top - the biome really has to be impassable, unbuildable or barren.
+Incidents, ritual outcomes and material pressure rules merge **additively**: a duplicate is refused with a log line instead of winning by load order. Water biome registrations (`HDS_WaterBiomeWhitelistDef`) are checked for plausibility on top - the biome really has to be impassable, unbuildable or barren.
 
 ---
 
@@ -1548,6 +1556,7 @@ Nothing on this page needs an assembly. If you already ship one: every type is `
 | How protected a pawn is right now | `Core.Health.HDS_PawnProtection.GetBothProtections(pawn, out oxygen, out pressure)` |
 | What one apparel def contributes | `Core.Health.HDS_GearProtectionUtility.OxygenProtectionOf(def)` / `PressureProtectionOf(def)` / `SealsAgainstPressure(def)` |
 | Whether a species breathes water unaided | `HDS_GearProtectionUtility.IsAquaticRace(raceDef)`, or `HDS_AquaticRegistry.IsAquaticAnimal(pawn)` for a live animal |
+| Whether a species ignores depth hazards outright | `Core.Health.HDS_HazardImmunity.IsImmune(pawn)` / `IsImmuneRace(raceDef)` |
 | Whether a map is underwater | `Core.UnderwaterMapRegistry.IsUnderwaterMap(map)` |
 
 - **Prefer XML where both work.** This page is kept current; internals are not. HDS is alpha and classes move without a migration path.
@@ -1587,7 +1596,7 @@ The rule is narrow on purpose:
 - **One direction only.** A rebreather grants no vacuum resistance in space.
 - **It adds**, then caps at 1. Escape hatch: cancel it with a negative `HDS_OxygenSupply` offset on the same def if your vacuum gear should not help under water.
 - **Pawns only.** A def-level `VacuumResistance 1` still is not an aquatic species.
-- **Mechs never reach this code**; they have their own depth rules.
+- **Mechs never reach this code**; they take no underwater hazard at all, at any depth.
 
 Vacsuits therefore need no oxygen patch. HDS only patches their pressure: suit 0.40, helmet 0.60. No code knows a vacsuit by name, so those two numbers are yours to re-patch.
 
@@ -1607,17 +1616,36 @@ Vacsuits therefore need no oxygen patch. HDS only patches their pressure: suit 0
 
 `factor` weights it. Do not point it at a stat itself derived from `HDS_OxygenSupply` - the loop is caught and contributes nothing.
 
-## The submersion hediff
+## Movement while submerged
 
-Standing in water is a third effect on top of the two hazards, reading the same two numbers:
+Being in water costs speed whether or not the water is hurting you. `StatPart_HDS_SubmergedMovement` multiplies vanilla's `MoveSpeed`, so the Stats tab, the pathing cost and the tooltip all show one number:
 
-| Pawn's totals | Result while standing in water |
+    factor = Lerp(1, submergedFactor * terrainFactor * gearFactor, submersion)
+
+Every value is in one Def, `HDS_SubmergedMovement`, so a patch is enough to retune it:
+
+```xml
+<Operation Class="PatchOperationReplace">
+  <xpath>Defs/HDS_SubmergedMovementDef[defName="HDS_SubmergedMovement"]/submergedFactor</xpath>
+  <value><submergedFactor>0.85</submergedFactor></value>
+</Operation>
+```
+
+| Field | Meaning |
 |---|---|
-| oxygen below 0.50 | `HDS_WaterSubmersion`, the drowning version. Up to Moving -0.65, Manipulation -0.20 and **Breathing -0.50** |
-| oxygen 0.50 or more | `HDS_WaterSubmersion_Suited`. Movement and fine work suffer, breathing does not |
-| oxygen **and** pressure both 1.0 | nothing at all |
+| `submergedFactor` | speed in fully flooded water on neutral ground, default 0.75 |
+| `sealedGearFactor` | extra factor at full worn pressure sealing, default 0.92, scaled by how sealed you actually are |
+| `tagFactors` | list of `<tag>` (terrain tag) entries with a `<factor>`. Lowest matching tag wins, 1.0 if nothing matches |
 
-Only oxygen decides which one you get; pressure resistance reduces barotrauma and nothing else. The thresholds are `Submersion_SuitedOxygenThreshold` and `Submersion_ImmunityThreshold` in `HDS_EnvironmentConfig`.
+`terrainFactor` resolves per terrain: `submergedMovementFactor` on that terrain's `TerrainWaterExtension` if it declares one, otherwise the `tagFactors` table. A single terrain therefore does not need an entry in this Def at all - put it on the terrain, where a patch from any mod can reach it.
+
+`submersion` is the flood sim's water level in the pawn's cell, or the terrain's `depthHint01`, whichever is higher. On an ocean floor the flood sim supplies it; the terrain there is ordinary Sand or Gravel and says nothing about the water above it.
+
+Depth is not in the formula on purpose. Seawater barely compresses, so pushing through it at 4000 m is exactly as hard as at 40 m. Depth belongs to pressure and hypoxia, which have their own ladders.
+
+Nothing you can wear escapes this. Exempt are only pawns adapted in the body: an aquatic race (full `HDS_OxygenSupply` in `statBases`), or active genes whose own `statOffsets` reach 1.0 on **both** `HDS_OxygenSupply` and `HDS_PressureResistance`. That is read off the gene defs, not off the finished stat, so a dive suit never buys the exemption and your own gene gets it without being named in HDS code.
+
+This is separate from, and stacks with, the `Moving` capMods on `HDS_DeepseaExposure`. That hediff is the damage water does once it reaches the body and disappears when you seal up; this factor is the water itself.
 
 ## Population and who spawns what
 
@@ -1664,10 +1692,6 @@ A rejected plant is not lost: HDS's own spawner still places it at a fixed growt
 ## Why whitelists are strings
 
 A typed `List<IncidentDef>` would make RimWorld resolve the reference at load time, so naming a def the player does not have would become a red error that breaks the whole list. Here that is the normal case, not the exception - you are whitelisting content from mods that may or may not be installed. The trade: you can name any def from any mod safely, and in exchange nothing warns you about a typo. Every HDS whitelist works this way.
-
-## Why the mech table runs backwards
-
-Light mechs go deepest (5000 m), ultraheavy shallowest (100 m). That is real physics - a bigger hull fails first at the same wall thickness, which makes a centipede the worst possible pressure vessel. It also plays better: a deep colony keeps its light utility mechs and its labour, but cannot field a heavy mech army in the abyss.
 
 ## Why animal incidents are safe
 
