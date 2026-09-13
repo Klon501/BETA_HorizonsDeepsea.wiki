@@ -173,6 +173,8 @@ so pick your numbers off the **range**, not off the bold column.
 | Change how much life a zone holds | [How much life a zone holds](#how-much-life-a-zone-holds) |
 | Add plants / terrain / rocks / ores | [Plants, terrain, rocks, ores](#plants-terrain-rocks-ores) |
 | Make a plant a crop | [Underwater crops](#underwater-crops) |
+| Make a plant grow only in water | [Needing water](#needing-water) |
+| Make a plant grow wet and dry | `plant.vacuumResistant`, [Needing water](#needing-water) |
 | Add diseases to a zone | [Diseases](#diseases) |
 | Keep HDS content off a terrain | `blocksContent`, [Tell HDS how a terrain behaves as water](#tell-hds-how-a-terrain-behaves-as-water) |
 | Spawn my things on a zone's maps | [Landmarks on a map](#landmarks-on-a-map) |
@@ -793,7 +795,54 @@ yours survive open water, put it on the zone's `wildPlants` and give it `sowTags
 
 The same list feeds `HDS_Hazard_DeadZone`, so a super tree is not picked off by dead-zone weather
 either. What it does **not** buy is light: a super tree obeys `growMinGlow` like every other plant,
-so a sapling below the sunlight zone still needs a lamp.
+so a sapling below the sunlight zone still needs a lamp. Nor does it say anything about whether the
+plant *needs* water, which is the next section.
+
+### Needing water
+
+Surviving open water is only half the question. The mirror of it is **needing** water, and a plant
+answers yes to that the moment it stands in the `wildPlants` of any HDS depth zone. There is no
+field for it and no opt-out: the list is the declaration, and a wild entry is enough - `sowTags`
+play no part in it.
+
+| | |
+|---|---|
+| Who needs water | anything on a depth zone's `wildPlants` - `IsNativeToAnyOceanBiome` |
+| Where it may be sown | a **submerged** cell (any flood water at all, threshold 0.01), or a cell carrying a `Building_PlantGrower`: a hydroponics basin brings its own medium and counts even in a dry, sealed room |
+| What happens anywhere else | growth stops and the plant dies over `ExposedPlantDeathDays`, the same channel and the same day as exposure |
+
+The question is asked of the **plant and the cell**, never of the map, so a single dry cell inside a
+wet zone is skipped rather than sown, and a basin works on any floor. Only the dying half is gated
+on the map being a registered underwater environment: a water plant does not wilt on a dry surface
+map, it simply never reaches a plant menu there.
+
+The two halves cover different ground, and a plant on a zone's list gets both at once:
+
+| | `SurvivesExposure` | `NeedsWater` |
+|---|---|---|
+| Asks | may it stand in water? | must it? |
+| Comes from | `vacuumResistant`, `treeCategory` `Super`, any zone's `wildPlants`, sowable in any zone | any zone's `wildPlants` |
+
+So pick the recipe by what you want:
+
+| I want | Do |
+|---|---|
+| A crop that only grows underwater | put it on the zone's `wildPlants` and give it `sowTags` - see [Declaring a crop](#declaring-a-crop) |
+| Wild sea flora, never farmable | same list, no `sowTags` |
+| A plant that grows wet **and** dry | keep it off every zone's `wildPlants` and set `plant.vacuumResistant` on it. That is what spares it in open water without ever making it demand water. It will not spawn wild on the sea floor, because that is the same list |
+
+**Watch what you add to a zone list.** A land plant put on a depth zone stops being a land plant on
+HDS maps: it now needs a wet cell or a basin everywhere the mod applies. HDS ships `Plant_Moss` on
+the sunlight list and means it that way. It is the usual surprise when somebody patches a whole
+vanilla flora block onto a zone.
+
+When sowing is refused, the reason the player reads says which rule spoke:
+
+| Key | Refused because |
+|---|---|
+| `HDS.Farming.SowBlockedDry` | the plant needs water and no cell of the zone is wet or carries a basin |
+| `HDS.Farming.SowBlockedExposed` | the plant does not survive exposure and the zone is open to the sea |
+| `HDS.Farming.SowBlockedBiome` | an HDS plant off its own zone. Your plants are never refused for this reason - the check only looks at defs from the HDS package |
 
 ### Reading it back
 
@@ -803,6 +852,7 @@ All static, safe after defs load, on `horizons.deepsea.Defs.HDS_BiomeContent`:
 |---|---|
 | `IsSowableInBiome(ThingDef, string biomeDefName)` | is this plant a crop of that zone? |
 | `IsSowableAnywhere(ThingDef)` | cheap "belongs in water" test |
+| `IsNativeToAnyOceanBiome(ThingDef)` | does this plant need water? See [Needing water](#needing-water) |
 | `IsNativeToBiome(ThingDef, string biomeDefName)` | is it on that zone's plant list at all? |
 | `HasPlantList(string biomeDefName)` | does that biome have flora HDS knows about? |
 | `LowestSowableFertilityMin(string biomeDefName)` | lowest `fertilityMin` among that zone's crops |
@@ -1874,6 +1924,8 @@ method is cheap, and it beats reflecting into internals that are going to move.
 | Gear does not protect deep enough | protection is a fraction, not a depth rating. Also check the apparel is not at 0 HP |
 | Biome behaves like Sunlight | missing `BiomeUnderwaterExtension` - see [Your own biome](#your-own-biome) |
 | Whitelisted incident never fires | plain-string typo (no log line), or it is a skyfaller incident whose skyfaller is not whitelisted, or the incident restricts itself by biome and needs `liftBiomeRestriction` |
+| Plant is missing from the growing-zone or basin menu | it needs water and no cell of the zone is wet, or it is an HDS plant off its own zone - see [Needing water](#needing-water) |
+| Plant dies in a sealed, drained room | it is on a depth zone's `wildPlants`, so it needs a wet cell or a hydroponics basin - see [Needing water](#needing-water) |
 | Plant placed but never regrows | rejected by the glow or leafless check - see [Making your plant regrow](#making-your-plant-regrow). The log names plant, biome and reason |
 
 ---
