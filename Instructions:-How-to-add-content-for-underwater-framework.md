@@ -18,6 +18,7 @@ indexed the other way round.
 [About the examples](#about-the-examples) -
 [Field types](#field-types) -
 [The five zones](#the-five-zones) -
+[What a zone asks for](#what-a-zone-asks-for) -
 [I want to ...](#i-want-to-)
 
 **[Pawns and gear](#pawns-and-gear)**
@@ -149,6 +150,89 @@ so pick your numbers off the **range**, not off the bold column.
 
 ---
 
+## What a zone asks for
+
+One stat, `HDS_DeepseaResistance` in `statBases`, is the whole protection for a plant and for an
+animal alike. It is read against the zone the map sits in, and it is rated for the **deepest** zone
+the thing should hold out in - everything shallower is covered by the same number.
+
+| Zone | Pressure load | A plant needs | An animal needs |
+|---|---|---|---|
+| Sunlight | `0.125` | `0.125` | anything above `0` |
+| Twilight | `0.225` | `0.225` | `0.34` |
+| Midnight | `0.500` | `0.50` | `0.71` |
+| Abyssal | `0.750` | `0.75` | `0.81` |
+| Hadal | `1.000` | `1.0` | `0.86` |
+
+The two columns differ because the two are asked different questions. A plant has to **match** the
+load (`resistance >= load`), so its column is the load itself. An animal only has to bring the
+hazard under the harmless threshold of `0.15` (`load * (1 - resistance) < 0.15`), which a shallow
+zone is already under on its own and a deep one never is. Both comparisons run off the same
+`ZonePressureLoad` table in `Ocean/HDS_OceanDepth.cs`.
+
+The animal side is a **strict** less-than, so the tabled value is already the rounded-up safe one -
+`0.70` in the midnight zone lands exactly on `0.15` and fails. There is no partial credit either
+way: an animal below the bar spawns nowhere in that zone and suffocates if it is put there, a plant
+below it dies of exposure over about a day in any cell open to the sea.
+
+**An animal** - on the race `ThingDef`, never the `PawnKindDef`:
+
+```xml
+<ThingDef ParentName="AnimalThingBase">
+  <defName>AF_LanternFish</defName>
+  <label>lantern fish</label>
+  <statBases>
+    <HDS_DeepseaResistance MayRequire="horizons.deepsea">0.71</HDS_DeepseaResistance>
+  </statBases>
+  <race>
+    <waterCellCost>1</waterCellCost>
+  </race>
+</ThingDef>
+```
+
+Patching someone else's animal is the same stat, reached by xpath:
+
+```xml
+<Patch>
+  <Operation Class="PatchOperationAdd" MayRequire="nessie.deepwaterfish">
+    <xpath>Defs/ThingDef[defName="DWF_Hatchetfish"]/statBases</xpath>
+    <value>
+      <HDS_DeepseaResistance>0.86</HDS_DeepseaResistance>
+    </value>
+  </Operation>
+</Patch>
+```
+
+**A plant** - `1.0` is the coral case, good at every depth:
+
+```xml
+<ThingDef ParentName="PlantBase">
+  <defName>AF_SeaFan</defName>
+  <label>sea fan</label>
+  <statBases>
+    <HDS_DeepseaResistance MayRequire="horizons.deepsea">0.50</HDS_DeepseaResistance>
+  </statBases>
+  <plant>
+    <growMinGlow>0</growMinGlow>
+  </plant>
+</ThingDef>
+```
+
+**Gotchas**
+
+- The stat protects; it does not place. What spawns in a zone is that zone's `wildAnimals` /
+  `wildPlants` list, and neither half implies the other - see [Animals](#animals) and
+  [Plants, terrain, rocks, ores](#plants-terrain-rocks-ores). For animals the two are checked
+  against each other, so an underrated animal on a zone list simply never appears there.
+- Putting a plant on a zone's `wildPlants` makes it **need** water everywhere HDS applies. If you
+  want a plant that grows wet and dry, the stat alone is the recipe - [Needing water](#needing-water).
+- A plant is also spared by `treeCategory` `Super` and by zone list membership, so the stat is only
+  one of several routes for flora. For an animal it is the only one short of the immunity whitelist,
+  [Species the sea cannot touch](#species-the-sea-cannot-touch).
+- `race.waterCellCost` is pathing, not survival. A duck that paddles a river still drowns at 4000 m.
+
+---
+
 ## I want to ...
 
 **Pawns and gear**
@@ -156,11 +240,13 @@ so pick your numbers off the **range**, not off the bold column.
 | | Recipe |
 |---|---|
 | Apparel gives air / resists pressure | [Apparel: oxygen and pressure](#apparel-oxygen-and-pressure) |
-| Gene, hediff or implant gives protection | same two stats, [Genes](#genes) |
+| Gene, hediff or implant gives protection | the same stat, [Genes](#genes) |
 | Suit only works with its helmet | [Suit and helmet as a set](#suit-and-helmet-as-a-set) |
 | My dive suit should light the seafloor | nothing to do, [The diver light](#the-diver-light) |
 | Turn that light off or retune it | [The diver light](#the-diver-light) |
 | My species breathes water | [Aquatic species](#aquatic-species) |
+| Protect my animal or plant against the depth | [What a zone asks for](#what-a-zone-asks-for) |
+| Which resistance value a zone needs | [What a zone asks for](#what-a-zone-asks-for) |
 | My vacuum gear or air system should count | [Vacuum gear and your own air system](#vacuum-gear-and-your-own-air-system) |
 | My own depth-scaled illness | [Your own depth hazard](#your-own-depth-hazard) |
 | Raiders should wear my dive kit | [Dive gear sets for NPCs](#dive-gear-sets-for-npcs) |
@@ -371,8 +457,8 @@ Balance against the two shipped genes:
 
 ## Aquatic species
 
-Two stats on the **race ThingDef** decide whether anything - animal or humanlike - survives down
-here, and they are the same two a colonist's dive gear supplies. Never a PawnKindDef.
+One stat on the **race ThingDef** decides whether anything - animal or humanlike - survives down
+here, and it is the same one a colonist's dive gear supplies. Never a PawnKindDef.
 
 | Stat | Default | Means |
 |---|---|---|
@@ -388,7 +474,7 @@ here, and they are the same two a colonist's dive gear supplies. Never a PawnKin
 </ThingDef>
 ```
 
-Both default to `0`, so a land animal that wanders onto an ocean map suffocates without any list
+It defaults to `0`, so a land animal that wanders onto an ocean map suffocates without any list
 naming it. That is the whole "may this live underwater" gate: no tag, no blacklist, nothing else to
 declare.
 
@@ -397,21 +483,25 @@ Deepsea exposure climbs to `1.0` on both channels and **never plateaus**. Protec
 takes ten times as long to die, not that it survives. Only a full `1.0` stops a channel outright.
 
 For animals that is a binary question, so it is answered once and up front rather than by a ceiling.
-`ToleratesZone` clears a creature whose two stats leave a zone harmless, and a cleared creature is
+`ToleratesZone` clears a creature whose rating leaves a zone harmless, and a cleared creature is
 skipped by the hazard layer entirely - the same shape as vanilla's `HarmedByVacuum`. It is the same
 predicate the spawn gate uses, so what may spawn in a zone and what survives it cannot drift apart.
-The zone term in it is `0.25 / 0.45 / 0.70 / 0.90 / 1.00` by depth, which is why a shallow-water
-mammal needs far less pressure resistance than an abyssal fish.
+The zone term in it is the pressure load `0.125 / 0.225 / 0.50 / 0.75 / 1.0` by depth, which is why
+a shallow-water mammal needs far less resistance than an abyssal fish.
 
-The pressure resistance that keeps a creature comfortable in its deepest zone:
+The resistance that keeps a creature comfortable in its deepest zone, next to the plant column for
+comparison:
 
-| Deepest zone it is listed for | Needs at least |
-|---|---|
-| Sunlight | `0.45` |
-| Twilight | `0.70` |
-| Midnight | `0.80` |
-| Abyssal | `0.85` |
-| Hadal | `0.90` |
+| Deepest zone it is listed for | An animal needs | A plant needs |
+|---|---|---|
+| Sunlight | anything above `0` | `0.125` |
+| Twilight | `0.34` | `0.225` |
+| Midnight | `0.71` | `0.50` |
+| Abyssal | `0.81` | `0.75` |
+| Hadal | `0.86` | `1.0` |
+
+Why the two columns differ, and the copy-paste snippets for both, are in
+[What a zone asks for](#what-a-zone-asks-for).
 
 **How it swims is a separate, vanilla field.** The stats decide survival, `race.waterCellCost`
 decides pathing. HDS reports flooded cells to the pathfinder as water, so vanilla's per-pawn water
@@ -483,7 +573,7 @@ written down. Ship your own def and it merges with ours, exactly like the other 
   `_Midnight`, `_Abyssal`, `_Hadal`), the same names the depth tolerance extension takes. A name
   that resolves to nothing logs a warning and leaves the race immune everywhere.
 - Two defs listing the same race keep the **deepest** of the two ceilings.
-- Immune is not aquatic. The pawn reads 100% on both stats, but it is not a sea creature and
+- Immune is not aquatic. The pawn reads 100% on the stat, but it is not a sea creature and
   nothing spawns it in the ocean for you - that is [Animals](#animals).
 - It covers the pawn, not its corpse. A corpse rots and deteriorates by the ordinary submerged
   rules whatever the race was.
@@ -622,8 +712,8 @@ Cross-mod work goes in one folder per target mod under `Mod/HorizonsDeepsea/Mods
 `LoadFolders.xml`; the folder only loads when that mod is active, so `MayRequire` inside it is
 belt and braces.
 
-Being on that list only gets a creature **spawned**. Whether it then survives the depth is the two
-stats in [Aquatic species](#aquatic-species) - separate machinery, and neither implies the other.
+Being on that list only gets a creature **spawned**. Whether it then survives the depth is the
+stat in [Aquatic species](#aquatic-species) - separate machinery, and neither implies the other.
 
 ---
 
