@@ -174,7 +174,7 @@ so pick your numbers off the **range**, not off the bold column.
 | Add plants / terrain / rocks / ores | [Plants, terrain, rocks, ores](#plants-terrain-rocks-ores) |
 | Make a plant a crop | [Underwater crops](#underwater-crops) |
 | Make a plant grow only in water | [Needing water](#needing-water) |
-| Make a plant grow wet and dry | `plant.vacuumResistant`, [Needing water](#needing-water) |
+| Make a plant grow wet and dry | `HDS_DeepseaResistance` in `statBases`, [Needing water](#needing-water) |
 | Add diseases to a zone | [Diseases](#diseases) |
 | Keep HDS content off a terrain | `blocksContent`, [Tell HDS how a terrain behaves as water](#tell-hds-how-a-terrain-behaves-as-water) |
 | Spawn my things on a zone's maps | [Landmarks on a map](#landmarks-on-a-map) |
@@ -213,20 +213,22 @@ Other: [C# API](#c-api) - [Troubleshooting](#troubleshooting)
   <defName>AF_RebreatherMask</defName>
   <label>rebreather mask</label>
   <equippedStatOffsets>
-    <HDS_OxygenSupply MayRequire="horizons.deepsea">0.60</HDS_OxygenSupply>
-    <HDS_PressureResistance MayRequire="horizons.deepsea">0.25</HDS_PressureResistance>
+    <HDS_DeepseaResistance MayRequire="horizons.deepsea">0.60</HDS_DeepseaResistance>
   </equippedStatOffsets>
 </ThingDef>
 ```
 
-**Putting a number on those two stats is the whole API.** Nothing to register.
+**Putting a number on that one stat is the whole API.** Nothing to register.
 
 | Stat | Stops | Range |
 |---|---|---|
-| `HDS_OxygenSupply` | hypoxia / drowning | 0 to 1, at 1 gone |
-| `HDS_PressureResistance` | water pressure | 0 to 1, at 1 gone |
+| `HDS_DeepseaResistance` | hypoxia, drowning and water pressure alike | 0 to 1, at 1 gone |
 
-Same stats, different field depending on the source:
+Until 2026-09-14 this was two stats, `HDS_OxygenSupply` and `HDS_PressureResistance`. They are gone.
+If your def sets them, nothing reads them any more - rename to `HDS_DeepseaResistance` and keep the
+sealing number, not the air number, because that was always the binding one.
+
+Same stat, different field depending on the source:
 
 | Source | Field |
 |---|---|
@@ -237,11 +239,11 @@ Same stats, different field depending on the source:
 
 **Gotchas**
 
-- Everything **adds up** and caps at 1. Vanilla splits its vacsuit 0.32 / 0.69; HDS splits dive suit 0.50, helmet 0.30, tank 0.75.
+- Everything **adds up** and caps at 1. HDS splits dive suit 0.70, helmet 0.30, tank 0.15.
 - Broken apparel (0 HP) still gives its `equippedStatOffsets`. Only [set bonuses](#suit-and-helmet-as-a-set) check HP.
-- Vacuum protection **counts as air** automatically - `VacuumResistance` feeds `HDS_OxygenSupply`. Never pressure. See [Vacuum gear and your own air system](#vacuum-gear-and-your-own-air-system).
-- Protection is a fraction, not a depth rating: 0.5 halves severity gain at every depth. Save 1.0 for endgame gear.
-- No mod extension anywhere can set these two values. Only the stats.
+- Vacuum protection is **not** inherited any more. See [Vacuum gear and your own air system](#vacuum-gear-and-your-own-air-system).
+- **It is a depth rating.** Each zone demands a share of the full water column - Sunlight 0.125, Twilight 0.225, Midnight 0.50, Abyssal 0.75, Hadal 1.00 - and anything short of the local demand slows the harm rather than stopping it. 0.5 is a comfortable midnight-zone suit and a death sentence in the hadal.
+- No mod extension anywhere can set this value. Only the stat.
 
 `MayRequire="horizons.deepsea"` makes the line vanish when HDS is absent, so the same def ships to everyone.
 
@@ -249,33 +251,17 @@ Loose apparel is colonist gear. NPCs are dressed from [dive gear sets](#dive-gea
 
 ## Vacuum gear and your own air system
 
-Anything that seals a pawn against vacuum keeps them breathing under water: `HDS_OxygenSupply` picks up `VacuumResistance` by itself. Breathless pawns, vacsuit wearers, drones, Anomaly entities and insects all breathe down here with nothing set up.
+**Vacuum resistance no longer carries over.** Until 2026-09-14 `HDS_OxygenSupply` derived itself from `VacuumResistance`, so anything sealed against space breathed for free down here. With one merged stat that derivation would have handed every vacsuit a full hadal rating as well, and a vacsuit holds 1 atm in against 0 atm out, never 300 atm in the other direction. `StatPart_HDS_DerivedOxygen` is gone with the split.
 
-The rule is narrow on purpose:
+What that means for you:
 
-- **Air, never pressure.** Nothing derives `HDS_PressureResistance`. Vacuum pushes out, water pushes in; a suit holding air in says nothing about holding eleven kilometres of sea out. That is why dive gear still has a job next to a space suit.
+- **Declare the water number yourself.** Vacuum gear that should also work under water needs its own `HDS_DeepseaResistance` in `equippedStatOffsets`, the same line dive gear uses.
+- **HDS patches vanilla's vacsuits only**: suit 0.40, helmet 0.60, in `Patches/HDS_Patch_VacsuitPressure.xml`. No code knows a vacsuit by name, so those numbers are yours to re-patch.
 - **One direction only.** A rebreather grants no vacuum resistance in space.
-- **It adds**, then caps at 1. Escape hatch: cancel it with a negative `HDS_OxygenSupply` offset on the same def if your vacuum gear should not help under water.
 - **Pawns only.** A def-level `VacuumResistance 1` still is not an aquatic species.
-- **Mechs never reach this code**; they take no underwater hazard at all, at any depth.
+- **Mechs never reach this code**; they take no underwater hazard above the midnight zone, and no hypoxia at any depth.
 
-Vacsuits therefore need no oxygen patch. HDS only patches their pressure: suit 0.40, helmet 0.60. No code knows a vacsuit by name, so those two numbers are yours to re-patch.
-
-**If your mod has its own air system**, add it as a source and HDS never has to know your mod exists:
-
-```xml
-<Operation Class="PatchOperationAdd" MayRequire="yourname.abyssalfrontier">
-  <xpath>Defs/StatDef[defName="HDS_OxygenSupply"]/parts/li/sources</xpath>
-  <value>
-    <li>
-      <stat>AF_AirSealing</stat>
-      <factor>0.75</factor>
-    </li>
-  </value>
-</Operation>
-```
-
-`factor` weights it. Do not point it at a stat itself derived from `HDS_OxygenSupply` - the loop is caught and contributes nothing.
+**If your mod has its own air system**, point it at the stat directly - a `StatPart` of your own, or an `equippedStatOffsets` line on the gear. There is no source list to patch any more.
 
 ## Suit and helmet as a set
 
@@ -287,8 +273,7 @@ Only when half a kit must be worth **exactly nothing**. Put it on one piece (nor
   <modExtensions>
     <li Class="horizons.deepsea.Defs.ApparelSetBonusExtension">
       <requiredCompanionDefName>AF_HardsuitHelmet</requiredCompanionDefName>
-      <oxygenProtection>1.0</oxygenProtection>
-      <pressureProtection>1.0</pressureProtection>
+      <protection>1.0</protection>
     </li>
   </modExtensions>
 </ThingDef>
@@ -297,8 +282,7 @@ Only when half a kit must be worth **exactly nothing**. Put it on one piece (nor
 | Field | Type | Default | Meaning |
 |---|---|---|---|
 | `requiredCompanionDefName` | `string` | *(empty)* | defName of the apparel that must also be worn |
-| `oxygenProtection` | `float` | `1.0` | added once the set is complete |
-| `pressureProtection` | `float` | `1.0` | added once the set is complete |
+| `protection` | `float` | `1.0` | added once the set is complete |
 
 **Gotchas**
 
@@ -361,8 +345,7 @@ stacking with them.
     <li>HDS_AbyssalAdaptation</li>
   </exclusionTags>
   <statOffsets>
-    <HDS_OxygenSupply MayRequire="horizons.deepsea">0.60</HDS_OxygenSupply>
-    <HDS_PressureResistance MayRequire="horizons.deepsea">0.40</HDS_PressureResistance>
+    <HDS_DeepseaResistance MayRequire="horizons.deepsea">0.60</HDS_DeepseaResistance>
   </statOffsets>
 </GeneDef>
 ```
@@ -393,16 +376,14 @@ here, and they are the same two a colonist's dive gear supplies. Never a PawnKin
 
 | Stat | Default | Means |
 |---|---|---|
-| `HDS_OxygenSupply` | `0` | how completely it breathes down here. Exactly `1.0` is "this species belongs in water"; below that it copes in the shallows and suffers deeper |
-| `HDS_PressureResistance` | `0` | how much of the water column it holds off its body |
+| `HDS_DeepseaResistance` | `0` | how much of the deep sea its body shrugs off. Exactly `1.0` is "this species belongs in water at any depth"; below that it is safe down to the zone its rating covers and suffers deeper |
 
 ```xml
 <ThingDef ParentName="AnimalThingBase">
   <defName>AF_ReefEel</defName>
   <label>reef eel</label>
   <statBases>
-    <HDS_OxygenSupply MayRequire="horizons.deepsea">1.0</HDS_OxygenSupply>
-    <HDS_PressureResistance MayRequire="horizons.deepsea">0.50</HDS_PressureResistance>
+    <HDS_DeepseaResistance MayRequire="horizons.deepsea">0.50</HDS_DeepseaResistance>
   </statBases>
 </ThingDef>
 ```
@@ -782,7 +763,7 @@ A plant is spared when any of these holds:
 
 | Spared because | Meaning |
 |---|---|
-| `plant.vacuumResistant` | vanilla's own "needs no air" flag, the same one the dead-zone weather honours |
+| `HDS_DeepseaResistance` | the plant's own depth rating in `statBases`, read against the map's zone; also what the dead-zone weather honours |
 | `plant.treeCategory` is `Super` | the five special trees - anima, gauranlen, polux, harbinger, archean - and the `subplant` of any `CompProperties_SpawnSubplant` on one (anima grass, gauranlen moss). Derived from the vanilla flag, not from a list you can edit |
 | listed in the zone's `wildPlants` | it belongs on this sea floor, wild or sown |
 | sowable in any ocean zone | a declared deep-sea crop stays valid off its home zone |
@@ -821,7 +802,7 @@ The two halves cover different ground, and a plant on a zone's list gets both at
 | | `SurvivesExposure` | `NeedsWater` |
 |---|---|---|
 | Asks | may it stand in water? | must it? |
-| Comes from | `vacuumResistant`, `treeCategory` `Super`, any zone's `wildPlants`, sowable in any zone | any zone's `wildPlants` |
+| Comes from | `HDS_DeepseaResistance` covering the map's zone, `treeCategory` `Super`, any zone's `wildPlants`, sowable in any zone | any zone's `wildPlants` |
 
 So pick the recipe by what you want:
 
@@ -829,12 +810,12 @@ So pick the recipe by what you want:
 |---|---|
 | A crop that only grows underwater | put it on the zone's `wildPlants` and give it `sowTags` - see [Declaring a crop](#declaring-a-crop) |
 | Wild sea flora, never farmable | same list, no `sowTags` |
-| A plant that grows wet **and** dry | keep it off every zone's `wildPlants` and set `plant.vacuumResistant` on it. That is what spares it in open water without ever making it demand water. It will not spawn wild on the sea floor, because that is the same list |
+| A plant that grows wet **and** dry | keep it off every zone's `wildPlants` and give it `HDS_DeepseaResistance` in `statBases`. That is what spares it in open water without ever making it demand water. It will not spawn wild on the sea floor, because that is the same list. Rate it for the deepest zone it should survive: 0.125 sunlight, 0.225 twilight, 0.50 midnight, 0.75 abyssal, 1.0 hadal |
 
 **Watch what you add to a zone list.** A land plant put on a depth zone stops being a land plant on
-HDS maps: it now needs a wet cell or a basin everywhere the mod applies. HDS ships `Plant_Moss` on
-the sunlight list and means it that way. It is the usual surprise when somebody patches a whole
-vanilla flora block onto a zone.
+HDS maps: it now needs a wet cell or a basin everywhere the mod applies. Every plant HDS itself
+ships on a zone list is a sea plant and means it that way. It is the usual surprise when somebody
+patches a whole vanilla flora block onto a zone.
 
 When sowing is refused, the reason the player reads says which rule spoke:
 
@@ -1145,25 +1126,27 @@ gen steps.
 | Field | Type | Default | Meaning |
 |---|---|---|---|
 | `zones` | `List<OceanZone>` | *(none)* | `Sunlight`, `Twilight`, `Midnight`, `Abyssal`, `Hadal`. Depth, hazards, lighting and the `HDS_GenStep_*_<Zone>` lookups all follow from the first entry. Empty = never picked, but the rest of the extension still applies |
-| `weight` | `float` | `1.0` | how much of the zone your biome's regions cover, against the other candidates of the same zone |
+| `weight` | `float` | `1.0` | a switch, not a share: `0` or less opts your biome out, any positive value behaves the same |
 
-**Selection is a patch field, not a contest.** Every biome that names a zone goes into that zone's
-pool, including HDS's own, and each candidate gets its own low-frequency Perlin field over the
-planet; the highest field at a tile takes that tile. That is vanilla's own mechanic for stone
-regions, and it is what makes your biome come out as connected regions instead of scattered single
-tiles. Your `BiomeWorker` is never asked to score a sea-floor tile - there is no elevation offset to
-guess, because HDS never hands your worker an elevation it was not written for.
+**Your biome claims the sea floor under its own surface tiles.** HDS reads the surface tile above
+each ocean tile, and if that tile's biome names the zone being written, that biome is written below.
+Nothing else can claim the tile, and where the surface biome names no zone the tile keeps the plain
+HDS zone biome. So a reef coast has your reef beneath it, and a tile in the open ocean does not.
 
-`weight` biases your field against the others (`noise + (weight - 1) * 0.5`, noise in `-1..1`).
-Equal weights give regions of roughly equal area; `0.6` - what the shipped `ZWB_*` imports use -
-leaves the zone biome dominant and your biome as occasional regions inside it. Weight `0` opts out.
+That means your `BiomeWorker` decides your sea floor after all - it just runs where it was written to
+run, on the surface layer. HDS never calls it with an ocean tile, so there is no elevation offset to
+guess: the ocean layer's `Tile.elevation` is seabed depth, not height above sea level, and a land
+worker reading it would reject every tile.
 
-Run **HDS > Ocean sub-biome census** to see the resulting per-zone chances.
+A biome that is only meant to exist under water, with no surface tiles of its own, is not placeable
+this way. Say so in an issue rather than working around it - the hook for that is not built yet.
+
+Run **HDS > Ocean sub-biome census** to see which biomes are registered per zone.
 
 ### Adopting a surface biome
 
 A biome written for land brings a `wildAnimals` list full of things that cannot breathe under water.
-HDS drops those automatically: on an adopted biome, anything without `HDS_OxygenSupply` is filtered
+HDS drops those automatically: on an adopted biome, anything without `HDS_DeepseaResistance` is filtered
 out. Nothing to configure, and a biome built for the sea in the first place is unaffected because a
 depth zone's own list is taken as curated.
 
@@ -1219,7 +1202,8 @@ The mere presence of the extension opts in, since both main fields default to `t
 **Gotchas**
 
 - **Nothing needs the extension to be built outdoors.** Until 2026-09-10 anything but a wall, a door or a whitelisted spot was refused outside a roofed room; that rule is gone, and the whitelist files went with it, so plain buildings need no extension at all.
-- **Solar, wind and water generators produce nothing while submerged.** They stay buildable and cost the same; `PowerOutput` is forced to zero and the inspect string says why (`HDS.Building.PowerSourceDead`). Matched by walking the comp's base-type chain for `CompPowerPlantSolar` / `Wind` / `Water`, so a panel deriving from one of them is covered without registering. `allowOutdoors` overrides it - that is the hook for a tidal generator that *should* work down here.
+- **Wind generators produce nothing while submerged.** They stay buildable and cost the same; `PowerOutput` is forced to zero and the inspect string says why (`HDS.Building.PowerSourceDead`). Matched by walking the comp's base-type chain for `CompPowerPlantWind`, so a turbine deriving from it is covered without registering. `allowOutdoors` overrides it - that is the hook for a generator that *should* work down here. The solar panel needs no rule: its output is sky glow times unroofed area, and both already read the sea floor correctly.
+- **Water generators run on the sea floor instead.** `CompPowerPlantWater` asks for `MovingFluid` terrain under its wheel; on a map in the environment registry HDS answers that with the flood grid, so a watermill whose five wheel cells are submerged is placeable there and produces full power. The current is the ocean, not a river - there is no moving-water terrain anywhere down here.
 - **There is no "ban underwater" switch, for anything.** A building that would merely corrode stays buildable and corrodes; material decides via `HDS_MaterialPressureRulesDef`. If you want yours to be useless underwater rather than unbuildable, make it useless - that is the pattern the generators follow.
 - What shorts out in water is what **vanilla** would short: charged batteries, cables (`CompPowerTransmitter`), and any powered-on building whose `CompProperties_Power` sets `shortCircuitInRain`. Read off your comps, never a def list. A dead net shorts nothing, and gear vanilla never flagged - a vanometric power cell, a geothermal generator, a lamp - keeps working while flooded. Want yours to arc down here? Set `shortCircuitInRain`.
 
@@ -1702,7 +1686,8 @@ The whitelist only says a weather *may* run. What makes it *get picked* on an oc
 | `temperatureTarget` | `float?` | none | absolute water temperature the weather drives the map toward; unset leaves the depth-and-latitude baseline alone |
 | `oxygenSupplyFactor` | `float` | `1` | multiplies what sealed-room life support delivers, so `0.15` starves a base that draws oxygen from the sea |
 | `killsMarineLife` | `bool` | `false` | aquatic animals suffocate and rooted plants in flooded cells die off |
-| `plantDeathChancePerCheck` | `float` | `0.08` | with `killsMarineLife`, per-plant death chance every 2500 ticks. Two plants are never checked: one standing in a natural air pocket, and one whose def sets vanilla's `plant.vacuumResistant` |
+| `plantDeathChancePerCheck` | `float` | `0.08` | with `killsMarineLife`, per-plant death chance every 2500 ticks. Two plants are never checked: one standing in a natural air pocket, and one whose `HDS_DeepseaResistance` covers the map's depth |
+| `currentStrength` | `float` | `0.25` | how fast the water moves the plants. Underwater maps run at `windSpeedFactor 0`, so this is what makes flora sway at all; per-plant amplitude stays vanilla's `plant.topWindExposure`, and `0` holds the map perfectly still |
 
 A `WeatherDef` cannot do any of that on its own: it has no temperature field (`temperatureRange` is a *selection filter*, not an offset) and no hook for oxygen or plants. Everything above is applied by HDS, interpolated over `WeatherManager.TransitionLerpFactor` so it fades in the way vanilla weather does.
 
@@ -1879,8 +1864,8 @@ that reaches past the facade breaks silently.
 |---|---|
 | Whether a map is underwater | `IsUnderwaterMap(map)` |
 | Whether a pawn is standing in a flooded cell right now | `IsPawnSubmerged(pawn)` |
-| How protected a pawn is right now | `GetPawnProtection(pawn, out oxygen, out pressure)` |
-| What one apparel def contributes on its own | `OxygenProtectionOfApparel(def)` / `PressureProtectionOfApparel(def)` / `ApparelSealsAgainstPressure(def)` |
+| How protected a pawn is right now | `GetPawnProtection(pawn)` |
+| What one apparel def contributes on its own | `ProtectionOfApparel(def)` / `ApparelSealsAgainstPressure(def)` |
 | Whether a species breathes water unaided | `IsAquaticRace(raceDef)` / `IsAquaticAnimal(pawn)` |
 | Whether a species ignores depth hazards in every zone | `IsRaceImmuneToDepthHazards(raceDef)` |
 | Whether a pawn ignores depth hazards where it stands | `IsImmuneToDepthHazards(pawn)` |
@@ -1917,7 +1902,7 @@ method is cheap, and it beats reflecting into internals that are going to move.
 |---|---|
 | `X is not a Def type or could not be found` | wrong Def root node. The common slip is `HDS_AllowedWeaponsDef`, when the type is `HDS_BasicAllowedWeaponsDef`. Anything with the old `HRZDEEPSEA_` prefix is pre-release |
 | My extension is ignored | `Class` needs the **fully qualified** name. They are all `horizons.deepsea.Defs`. A typo fails silently |
-| Animal spawns but dies immediately | registered, not survivable. Either `<aquatic>false</aquatic>`, or the race's `HDS_PressureResistance` is too low for that depth |
+| Animal spawns but dies immediately | registered, not survivable. Either `<aquatic>false</aquatic>`, or the race's `HDS_DeepseaResistance` is too low for that depth |
 | Animal never spawns | survivable, not registered. Stats on the race register nothing - see [Animals](#animals) |
 | Terrain never appears | band never reached (noise clusters hard around 0.5, so a band starting at 0.9 gets nothing) / it is a water terrain / your biome ships its own `terrainsByFertility` |
 | Terrain is speckle, not patches | `terrainVarietyFrequency` too high. 0.015 = very large stretches, 0.04 = small blotches |
