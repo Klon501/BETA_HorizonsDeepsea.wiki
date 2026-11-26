@@ -67,6 +67,7 @@ content.
 names something from HDS. Without HDS, RimWorld then skips the entry:
 
 ```xml
+<!-- ... -->
 <ThingDef>
   <defName>AF_ReefEel</defName>
   <!-- ... -->
@@ -75,6 +76,7 @@ names something from HDS. Without HDS, RimWorld then skips the entry:
     <HDS_SafeUnderwaterToMeters MayRequire="horizons.deepsea">4000</HDS_SafeUnderwaterToMeters>
   </statBases>
 </ThingDef>
+<!-- ... -->
 ```
 
 **HDS defs and patches on HDS defs** go into your HDS-only folder, here `Mods/HorizonsDeepsea` inside
@@ -164,6 +166,7 @@ and put it in the HDS-only folder.
 Three things on the race `ThingDef`: the zones it spawns in, how deep it survives, and that it swims.
 
 ```xml
+<!-- ... -->
 <ThingDef ParentName="AnimalThingBase">
   <defName>AF_LanternFish</defName>
   <!-- ... -->
@@ -181,12 +184,14 @@ Three things on the race `ThingDef`: the zones it spawns in, how deep it survive
     </li>
   </modExtensions>
 </ThingDef>
+<!-- ... -->
 ```
 
 | Field | Meaning |
 |---|---|
-| `toZone` | the deepest zone it survives in; it also survives every shallower zone |
-| `waterCellCost` | vanilla pathing: `1` swims freely, `10` wades |
+| `wildBiomes` | vanilla: one element per zone, named after the zone's defName. The value is the commonality: the animal's weight against the zone's other animals. HDS's own animals use 0.5 to 2.0 |
+| `toZone` | the deepest zone it survives in (`Sunlight`, `Twilight`, `Midnight`, `Abyssal`, `Hadal`); it also survives every shallower zone |
+| `waterCellCost` | vanilla path cost of a water cell: `1` swims freely, `10` wades. Left out, water costs like any other terrain |
 
 - Without a depth rating, HDS never spawns the animal wild on a sea-floor map, and one brought there
   suffocates.
@@ -206,6 +211,7 @@ A race that ignores every depth hazard, either everywhere or down to a given zon
 like insectoids or Anomaly entities, which need no oxygen and no rating.
 
 ```xml
+<!-- ... -->
 <HDS_HazardImmuneRaceWhitelistDef>
   <defName>AF_HazardImmuneRaces</defName>
   <immuneRaces>
@@ -216,6 +222,7 @@ like insectoids or Anomaly entities, which need no oxygen and no rating.
     <li>AF_VoidCrawler</li>
   </immuneRaces>
 </HDS_HazardImmuneRaceWhitelistDef>
+<!-- ... -->
 ```
 
 - Without `deepestZone` the race is immune at every depth.
@@ -232,6 +239,7 @@ Restricts where an animal or plant spawns wild: only on the underwater maps of l
 only on sea-floor maps.
 
 ```xml
+<!-- ... -->
 <ThingDef>
   <defName>AF_Trout</defName>
   <!-- ... -->
@@ -241,6 +249,7 @@ only on sea-floor maps.
     </li>
   </modExtensions>
 </ThingDef>
+<!-- ... -->
 ```
 
 | `waterBodyType` | Spawns wild on |
@@ -274,6 +283,7 @@ vanilla gives an animal of the same size:
 Its def is not yours, so it needs two patches in the HDS-only folder. The depth rating:
 
 ```xml
+<!-- ... -->
 <Operation Class="PatchOperationSequence">
   <operations>
     <li Class="PatchOperationAddModExtension" MayRequire="nessie.deepwaterfish">
@@ -286,17 +296,22 @@ Its def is not yours, so it needs two patches in the HDS-only folder. The depth 
     </li>
   </operations>
 </Operation>
+<!-- ... -->
 ```
 
-The spawn entry goes onto the HDS zone, with the other mod's `MayRequire` on the `<li>`:
+The spawn entry goes onto the HDS zone, with the other mod's `MayRequire` on the entry. The zone
+lists use vanilla's short form `<DefName>commonality</DefName>`; an entry written as `<li>` breaks
+loading of the whole zone def.
 
 ```xml
+<!-- ... -->
 <Operation Class="PatchOperationAdd">
   <xpath>Defs/BiomeDef[defName="HDS_Underwater_Twilight"]/wildAnimals</xpath>
   <value>
-    <li MayRequire="nessie.deepwaterfish"><animal>DWF_Hatchetfish</animal><commonality>1.1</commonality></li>
+    <DWF_Hatchetfish MayRequire="nessie.deepwaterfish">1.1</DWF_Hatchetfish>
   </value>
 </Operation>
+<!-- ... -->
 ```
 
 ---
@@ -308,6 +323,7 @@ The spawn entry goes onto the HDS zone, with the other mod's `MayRequire` on the
 Name the zones in the plant's `wildBiomes`, like any vanilla biome:
 
 ```xml
+<!-- ... -->
 <ThingDef ParentName="PlantBase">
   <defName>AF_SeaFan</defName>
   <!-- ... -->
@@ -320,11 +336,16 @@ Name the zones in the plant's `wildBiomes`, like any vanilla biome:
     </wildBiomes>
   </plant>
 </ThingDef>
+<!-- ... -->
 ```
 
-- *Listed for a zone* means: the zone is in the plant's `wildBiomes`, or the plant is in the zone's
-  `wildPlants`. A plant listed for a zone survives flooded cells of that zone without a depth rating.
-- `growMinGlow` `0` lets it grow in the dark deep zones ([Light and cold](#light-and-cold)).
+| Field | Meaning |
+|---|---|
+| `wildBiomes` | one element per zone; the value is the commonality, the plant's weight against the zone's other plants. HDS's own plants use 0.1 to 2.5 |
+| `growMinGlow` | vanilla, 0 to 1, default 0.51: below this light the plant does not grow. The midnight zone and deeper need `0` ([Light and cold](#light-and-cold)) |
+
+*Listed for a zone* means: the zone is in the plant's `wildBiomes`, or the plant is in the zone's
+`wildPlants`. A plant listed for a zone survives flooded cells of that zone without a depth rating.
 
 ---
 
@@ -351,6 +372,7 @@ still need light to grow.
 A sea crop is a plant with the `Ground` sow tag that is listed for a zone.
 
 ```xml
+<!-- ... -->
 <ThingDef ParentName="PlantBase">
   <defName>AF_SeaLettuce</defName>
   <!-- ... -->
@@ -366,33 +388,48 @@ A sea crop is a plant with the `Ground` sow tag that is listed for a zone.
     </wildBiomes>
   </plant>
 </ThingDef>
+<!-- ... -->
 ```
+
+| Field | Meaning |
+|---|---|
+| `sowTags` `Ground` | vanilla: the plant can be sown in a growing zone |
+| `fertilityMin` | vanilla, default 0.9: the lowest soil fertility it can be sown on. Sea-floor sand has 0.10, so stay below that |
+| `growMinGlow` | as for any [sea plant](#your-plant-on-the-sea-floor) |
+| `wildBiomes` value | commonality in the wild. `0` hides the crop from that zone's sow menu; for a crop that is rare in the wild, use a small value instead |
 
 | Where the growing zone is | What the player can sow there |
 |---|---|
 | in a sealed, drained room | the normal vanilla crops |
 | in flooded cells | only the sea crops listed for the map's depth zone |
 
-- Keep `fertilityMin` low: sea-floor sand has a fertility of 0.10.
 - Leave `interferesWithRoof` `false`: from the midnight zone down, every map is roofed.
 - `mustBePermanentDarknessToSow` works: the midnight zone and deeper get no sunlight.
-- A `wildBiomes` value of `0` for a zone hides the crop from that zone's sow menu. For a crop that is
-  rare in the wild, use a small value instead.
 
 ---
 
 ## Light and cold
 
-At startup HDS checks every plant listed for a zone against that zone's light and water temperature.
-A plant that fails is placed when the map is generated, but it never grows and never grows back once
-cut or eaten. The log names the plant, the zone and the reason.
+Plants on underwater maps grow by vanilla's rules. What the sea changes is the light and the
+temperature:
 
-| HDS checks | Sunlight / Twilight / Midnight / Abyssal / Hadal | The plant passes when |
+| | Sunlight and twilight zone | Midnight zone and deeper |
 |---|---|---|
-| light level HDS assumes for the zone | 0.90 / 0.50 / 0.40 / 0.30 / 0.20 | its `growMinGlow` is at most this, or `cavePlant` is `true` |
-| water temperature of the zone (C) | 20 / 8 / 4 / 2 / 1.5 | it does not turn leafless at this temperature, or `dieIfLeafless` is `false` |
+| roof | open | every cell under a natural roof |
+| light | daylight | none, apart from lamps and diver lights |
+| water temperature | about 30 C in the tropics down to freezing inside the polar circle | 4 to 1.5 C |
 
-The usual fix is `growMinGlow` `0`.
+Cold and hot currents (events) can push a map down to -20 C or up for a while.
+
+| Plant field (vanilla) | Default | What it does underwater |
+|---|---|---|
+| `growMinGlow` | 0.51 | below this light (0 to 1) the plant does not grow. When a map is generated, HDS places a plant in a roofed cell only if the cell's light reaches this value. Set `0` for the midnight zone and deeper |
+| `minGrowthTemperature` | 0 C | the plant grows only above this temperature |
+| `minOptimalGrowthTemperature` | 6 C | full growth speed from here; between the two it grows slower. For the cold deep zones, lower both |
+| `dieIfLeafless` | `false` | `true`: the plant dies when cold water makes it leafless |
+
+Wild plants grow back through vanilla's wild plant spawner, under the deep zones' natural roof too.
+How fast is the zone's `wildPlantRegrowDays`.
 
 ---
 
@@ -434,16 +471,18 @@ is internal to HDS and may change with any update; where the [HDS API](#c-api) h
 
 ## Another mod's plant
 
-Add it to the **depth zone's** `wildPlants`, with the other mod's `MayRequire` on the `<li>`, in the
-HDS-only folder:
+Add it to the **depth zone's** `wildPlants`, in the short form and with the other mod's `MayRequire`
+on the entry, like an [animal](#another-mods-animal):
 
 ```xml
+<!-- ... -->
 <Operation Class="PatchOperationAdd">
   <xpath>Defs/BiomeDef[defName="HDS_Underwater_Sunlight"]/wildPlants</xpath>
   <value>
-    <li MayRequire="nessie.deepwaterfish"><plant>DWF_GlowKelp</plant><commonality>1.0</commonality></li>
+    <DWF_GlowKelp MayRequire="nessie.deepwaterfish">1.0</DWF_GlowKelp>
   </value>
 </Operation>
+<!-- ... -->
 ```
 
 Do not add it to the `wildPlants` of another mod's biome that HDS also uses on the sea floor (such
@@ -460,6 +499,7 @@ breathes water by nature is rated like an [animal](#your-animal-on-the-sea-floor
 ## Apparel
 
 ```xml
+<!-- ... -->
 <ThingDef ParentName="ApparelMakeableBase">
   <defName>AF_RebreatherMask</defName>
   <!-- ... -->
@@ -467,6 +507,7 @@ breathes water by nature is rated like an [animal](#your-animal-on-the-sea-floor
     <HDS_SafeUnderwaterToMeters MayRequire="horizons.deepsea">300</HDS_SafeUnderwaterToMeters>
   </equippedStatOffsets>
 </ThingDef>
+<!-- ... -->
 ```
 
 | Source | Where the stat goes |
@@ -506,6 +547,7 @@ A bonus that counts only while both pieces are worn. Use it only when one piece 
 no protection; otherwise give each piece its own meters. It goes on one of the two pieces.
 
 ```xml
+<!-- ... -->
 <ThingDef ParentName="ApparelMakeableBase">
   <defName>AF_HardsuitBody</defName>
   <!-- ... -->
@@ -516,6 +558,7 @@ no protection; otherwise give each piece its own meters. It goes on one of the t
     </li>
   </modExtensions>
 </ThingDef>
+<!-- ... -->
 ```
 
 | Field | Type | Default | Meaning |
@@ -532,6 +575,7 @@ underwater maps. Genes, hediffs and a lone oxygen tank give no light. To change 
 extension on one apparel def:
 
 ```xml
+<!-- ... -->
 <ThingDef ParentName="ApparelMakeableBase">
   <defName>AF_HardsuitHelmet</defName>
   <!-- ... -->
@@ -542,6 +586,7 @@ extension on one apparel def:
     </li>
   </modExtensions>
 </ThingDef>
+<!-- ... -->
 ```
 
 | Field | Type | Default | Meaning |
@@ -560,6 +605,7 @@ once, patch `HDS_DiverLightGlower`.
 ## Genes
 
 ```xml
+<!-- ... -->
 <GeneDef MayRequire="Ludeon.RimWorld.Biotech">
   <defName>AF_Gillfolk</defName>
   <!-- ... -->
@@ -570,11 +616,13 @@ once, patch `HDS_DiverLightGlower`.
     <HDS_SafeUnderwaterToMeters MayRequire="horizons.deepsea">300</HDS_SafeUnderwaterToMeters>
   </statOffsets>
 </GeneDef>
+<!-- ... -->
 ```
 
 A gene that protects at **any** depth uses a marker instead of a number:
 
 ```xml
+<!-- ... -->
 <GeneDef MayRequire="Ludeon.RimWorld.Biotech">
   <defName>AF_AbyssBorn</defName>
   <!-- ... -->
@@ -582,6 +630,7 @@ A gene that protects at **any** depth uses a marker instead of a number:
     <li Class="horizons.deepsea.Defs.DepthImmunityExtension" MayRequire="horizons.deepsea" />
   </modExtensions>
 </GeneDef>
+<!-- ... -->
 ```
 
 | HDS gene | Rating | Cpx | Met | Arc |
@@ -600,6 +649,7 @@ Makes a `HediffDef` build up while the pawn is deeper than a set depth, and remo
 is shallower.
 
 ```xml
+<!-- ... -->
 <HediffDef>
   <defName>AF_AbyssalDread</defName>
   <hediffClass>HediffWithComps</hediffClass>
@@ -618,6 +668,7 @@ is shallower.
     </li>
   </modExtensions>
 </HediffDef>
+<!-- ... -->
 ```
 
 | Field | Type | Default | Meaning |
@@ -630,7 +681,7 @@ is shallower.
 | `individualSensitivity` | `FloatRange` | `1~1` | per-pawn factor on rate and cap, rolled once |
 | `invertProtection` | `bool` | `false` | protection causes the hazard instead of preventing it |
 
-- The comp with a negative `severityPerDay` is required. It lets the hediff heal while the pawn is
+- The comp with a negative `severityPerDay` is required (`-0.50` takes 0.5 severity off per day). It lets the hediff heal while the pawn is
   protected or above the cap; HDS has no recovery of its own.
 - `maxSeverityDepth` must be deeper than `depthThreshold`, or the hazard never builds up.
 
@@ -641,6 +692,7 @@ is shallower.
 Name the zones on your own disease, with vanilla `diseaseBiomeRecords`:
 
 ```xml
+<!-- ... -->
 <IncidentDef>
   <defName>AF_Disease_PressureBends</defName>
   <!-- ... -->
@@ -652,6 +704,7 @@ Name the zones on your own disease, with vanilla `diseaseBiomeRecords`:
     </li>
   </diseaseBiomeRecords>
 </IncidentDef>
+<!-- ... -->
 ```
 
 `diseaseInc` names this same IncidentDef. `commonality` 100 is as likely as flu in a temperate
@@ -664,6 +717,7 @@ forest; how often any disease strikes is set by the zone's `diseaseMtbDays`.
 A complete dive kit that raiders, visitors and site pawns are dressed in on underwater maps.
 
 ```xml
+<!-- ... -->
 <HDS_DiveGearSetDef>
   <defName>AF_DiveKit</defName>
   <label>abyssal dive kit</label>
@@ -673,6 +727,7 @@ A complete dive kit that raiders, visitors and site pawns are dressed in on unde
   </apparel>
   <!-- ... -->
 </HDS_DiveGearSetDef>
+<!-- ... -->
 ```
 
 | Field | Type | Default | Meaning |
@@ -695,20 +750,24 @@ A complete dive kit that raiders, visitors and site pawns are dressed in on unde
 Start the colonists in a dive kit (a vanilla pawn modifier, so `context` and `chance` work):
 
 ```xml
+<!-- ... -->
 <li Class="horizons.deepsea.Colony.ScenPart_HDS_StartInDiveGear">
   <def>HDS_StartInDiveGear</def>
   <context>PlayerStarter</context>
   <chance>1</chance>
   <gearSet>AF_DiveKit</gearSet>
 </li>
+<!-- ... -->
 ```
 
 Open the "Select starting site" page on the ocean layer, with a random sunlight-zone tile selected:
 
 ```xml
+<!-- ... -->
 <li Class="horizons.deepsea.Colony.ScenPart_HDS_StartOnOceanFloor">
   <def>HDS_StartOnOceanFloor</def>
 </li>
+<!-- ... -->
 ```
 
 - Do not use vanilla `ScenPart_ForcedMap` for this: it removes the site page and can land in the
@@ -716,6 +775,8 @@ Open the "Select starting site" page on the ocean layer, with a random sunlight-
 - A vanilla `ScenPart_PlanetLayer` is not needed. If you have one, use
   `<layer>HDS_Layer_Ocean</layer>` with `<settingsDef>HDS_Ocean</settingsDef>`; any other settings
   def breaks the match between sea-floor and surface tiles.
+- `context` `PlayerStarter` means the starting colonists, `chance` (0 to 1) how many of them get the
+  kit, `gearSet` your `HDS_DiveGearSetDef`.
 - HDS's scenario `HDS_Scenario_OceanFloor` ("Sunken landing") is a complete example.
 
 ---
@@ -726,6 +787,7 @@ A stat needs a conditional, because a def that inherits `equippedStatOffsets` fr
 node of its own. Inside a sequence ([Patching](#patching-content-you-do-not-own)):
 
 ```xml
+<!-- ... -->
 <li Class="PatchOperationConditional" MayRequire="nessie.deepwaterfish">
   <xpath>Defs/ThingDef[defName="DWF_Rebreather"]/equippedStatOffsets</xpath>
   <match Class="PatchOperationAdd">
@@ -743,6 +805,7 @@ node of its own. Inside a sequence ([Patching](#patching-content-you-do-not-own)
     </value>
   </nomatch>
 </li>
+<!-- ... -->
 ```
 
 Write one conditional per def. A condition over several defs takes `match` as soon as one of them has
@@ -758,6 +821,7 @@ folder.
 ## Terrain
 
 ```xml
+<!-- ... -->
 <Operation Class="PatchOperationAdd">
   <xpath>Defs/BiomeDef[defName="HDS_Underwater_Midnight"]/terrainsByFertility</xpath>
   <value>
@@ -768,14 +832,22 @@ folder.
     </li>
   </value>
 </Operation>
+<!-- ... -->
 ```
 
-The map's fertility noise clusters around 0.5: a band from 0.9 up gets almost no cells.
+| Field | Meaning |
+|---|---|
+| `terrain` | your `TerrainDef` |
+| `min` / `max` | the band of the map's fertility noise (about 0 to 1) where it is placed. Use `-999` / `999` for an open end |
+
+The noise clusters around 0.5: a band from 0.9 up gets almost no cells. The zone's other entries keep
+their bands, so overlapping bands compete.
 
 **How HDS treats a terrain as water.** HDS works it out from vanilla data (`waterBodyType`, the
 `Water` / `Ocean` / `River` tags, path cost). Add the extension only where it guesses wrong:
 
 ```xml
+<!-- ... -->
 <TerrainDef>
   <defName>AF_AbyssalOoze</defName>
   <!-- ... -->
@@ -786,6 +858,7 @@ The map's fertility noise clusters around 0.5: a band from 0.9 up gets almost no
     </li>
   </modExtensions>
 </TerrainDef>
+<!-- ... -->
 ```
 
 | Field | Type | Default | Meaning |
@@ -804,17 +877,20 @@ A terrain with `<tags Inherit="False">` loses its parent's `Water` tag. Add `Wat
 Stone types are the zone's vanilla `extraRockTypes`:
 
 ```xml
+<!-- ... -->
 <Operation Class="PatchOperationAdd">
   <xpath>Defs/BiomeDef[defName="HDS_Underwater_Midnight"]/extraRockTypes</xpath>
   <value>
     <li>AF_Basalt</li>
   </value>
 </Operation>
+<!-- ... -->
 ```
 
 Mineral lumps are `rareRocks` on the zone's `BiomeUnderwaterExtension`:
 
 ```xml
+<!-- ... -->
 <Operation Class="PatchOperationAdd">
   <xpath>Defs/BiomeDef[defName="HDS_Underwater_Midnight"]/modExtensions/li[@Class="horizons.deepsea.Defs.BiomeUnderwaterExtension"]/rareRocks</xpath>
   <value>
@@ -824,6 +900,7 @@ Mineral lumps are `rareRocks` on the zone's `BiomeUnderwaterExtension`:
     </li>
   </value>
 </Operation>
+<!-- ... -->
 ```
 
 `rareChance` (0 to 1) is the chance of one lump at each rock cluster; on hilly maps it also adds
@@ -836,6 +913,7 @@ about `rareChance` x 6 lumps per 10 000 cells. 0.1 is common, 0.03 scarce.
 Mining this ore in the abyssal zone or deeper can wake the Eyemother, the deep-sea boss:
 
 ```xml
+<!-- ... -->
 <ThingDef ParentName="RockBase">
   <defName>AF_MineableAbyssalite</defName>
   <!-- ... -->
@@ -845,6 +923,7 @@ Mining this ore in the abyssal zone or deeper can wake the Eyemother, the deep-s
     </li>
   </modExtensions>
 </ThingDef>
+<!-- ... -->
 ```
 
 `disturbance` is the number of points added per cell a colonist mines. 20 points on one colony map
@@ -868,6 +947,7 @@ Never add your step to a `MapGeneratorDef`: it would run on every map of that ge
 Many vanilla gen steps do nothing on a flooded map. Wrap them in `GenStep_HDS_Vanilla`:
 
 ```xml
+<!-- ... -->
 <GenStepDef>
   <defName>AF_GenStep_Driftwood</defName>
   <!-- ... -->
@@ -879,6 +959,7 @@ Many vanilla gen steps do nothing on a flooded map. Wrap them in `GenStep_HDS_Va
     </inner>
   </genStep>
 </GenStepDef>
+<!-- ... -->
 ```
 
 | Field | Type | Default | Meaning |
@@ -898,6 +979,7 @@ A themed map type (kelp forest, urchin barren, wreck field) is a vanilla `TileMu
 entry on HDS's mutator whitelist.
 
 ```xml
+<!-- ... -->
 <GenStepDef>
   <defName>AF_GenStep_UrchinBarren</defName>
   <order>440</order>
@@ -924,7 +1006,17 @@ entry on HDS's mutator whitelist.
     <li>AF_Mutator_UrchinBarren</li>
   </allowedMutators>
 </HDS_OceanMutatorWhitelistDef>
+<!-- ... -->
 ```
+
+| Field | Meaning |
+|---|---|
+| `order` | vanilla gen step order; lower runs first |
+| `keepFraction` | 0 to 1: share of the map's plants that stay (`0.2` removes 80 %) |
+| `chanceOnNonLandmarkTile` | 0 to 1: chance per sea-floor tile without a landmark |
+| `biomeWhitelist` | the zones the mutator may appear in |
+| `extraGenSteps` | the gen steps it runs |
+| `allowedMutators` | your mutators that may appear on the sea floor |
 
 Useful vanilla mutator fields: `preventGenSteps`, `animalDensityFactor`, `plantDensityFactor`,
 `additionalWildPlants`. A mutator that a landmark requires needs no whitelist entry.
@@ -946,6 +1038,7 @@ Scatters clusters of your things (HDS calls them deep landmarks; they are not Od
 some maps of a zone. Patch onto the HDS zone:
 
 ```xml
+<!-- ... -->
 <Operation Class="PatchOperationAddModExtension">
   <xpath>Defs/BiomeDef[defName="HDS_Underwater_Twilight"]</xpath>
   <value>
@@ -960,6 +1053,7 @@ some maps of a zone. Patch onto the HDS zone:
     </li>
   </value>
 </Operation>
+<!-- ... -->
 ```
 
 | Field | Type | Default | Meaning |
@@ -978,6 +1072,7 @@ An Odyssey `LandmarkDef` reaches the sea-floor globe only through HDS's whitelis
 with `MayRequire="Ludeon.RimWorld.Odyssey"`; without Odyssey vanilla generates no landmarks.
 
 ```xml
+<!-- ... -->
 <HDS_OceanLandmarkWhitelistDef>
   <defName>AF_OceanLandmarks</defName>
   <allowedLandmarks>
@@ -991,12 +1086,14 @@ with `MayRequire="Ludeon.RimWorld.Odyssey"`; without Odyssey vanilla generates n
     </li>
   </zoneLimits>
 </HDS_OceanLandmarkWhitelistDef>
+<!-- ... -->
 ```
 
 `zoneLimits` is optional. A landmark with its own map content: a `TileMutatorDef` with your gen step,
 required by the `LandmarkDef`:
 
 ```xml
+<!-- ... -->
 <LandmarkDef MayRequire="Ludeon.RimWorld.Odyssey">
   <defName>AF_Landmark_RefineryWreck</defName>
   <!-- ... -->
@@ -1004,12 +1101,14 @@ required by the `LandmarkDef`:
     <AF_Mutator_SunkenRefinery Required="True"/>
   </mutatorChances>
 </LandmarkDef>
+<!-- ... -->
 ```
 
 **Without a landmark**, also without Odyssey: HDS places your mutator on random tiles of the named
 zones. Leave vanilla's `chanceOnNonLandmarkTile` at `0`.
 
 ```xml
+<!-- ... -->
 <TileMutatorDef>
   <defName>AF_Mutator_SpongeGarden</defName>
   <!-- ... -->
@@ -1022,7 +1121,13 @@ zones. Leave vanilla's `chanceOnNonLandmarkTile` at `0`.
     </li>
   </modExtensions>
 </TileMutatorDef>
+<!-- ... -->
 ```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `zones` | `List<BiomeDef>` | the zones it may appear in (defNames) |
+| `chancePerTile` | `float` | 0 to 1: chance per tile of those zones; `0` = never |
 
 Only worlds generated after your mod was added get it.
 
@@ -1034,6 +1139,7 @@ Do not place openable loot (crates, safes) on open sea floor, where the player g
 effort. Put it in a small sealed vault; hacking the door lets the sea in.
 
 ```xml
+<!-- ... -->
 <GenStepDef>
   <defName>AF_GenStep_MyVault</defName>
   <order>966</order>
@@ -1045,6 +1151,7 @@ effort. Put it in a small sealed vault; hacking the door lets the sea in.
     <!-- ... -->
   </genStep>
 </GenStepDef>
+<!-- ... -->
 ```
 
 | Field | Type | Default | Meaning |
@@ -1067,6 +1174,7 @@ Run the step from a mutator, a biome or a site ([Where a gen step runs](#where-a
 Lets your surface biome continue on the sea floor below it.
 
 ```xml
+<!-- ... -->
 <BiomeDef>
   <defName>AF_CoralCoast</defName>
   <!-- ... -->
@@ -1079,6 +1187,7 @@ Lets your surface biome continue on the sea floor below it.
     </li>
   </modExtensions>
 </BiomeDef>
+<!-- ... -->
 ```
 
 - The ocean layer lies under the whole planet. For each ocean-layer tile, HDS looks at the surface
@@ -1109,6 +1218,7 @@ pressure, and generators that produce nothing.
 ## Buildings outdoors
 
 ```xml
+<!-- ... -->
 <ThingDef ParentName="BuildingBase">
   <defName>AF_TidalGenerator</defName>
   <!-- ... -->
@@ -1116,6 +1226,7 @@ pressure, and generators that produce nothing.
     <li Class="horizons.deepsea.Defs.BuildingResistWaterExtension" MayRequire="horizons.deepsea" />
   </modExtensions>
 </ThingDef>
+<!-- ... -->
 ```
 
 | Field | Type | Default | Meaning |
@@ -1137,9 +1248,11 @@ pressure, and generators that produce nothing.
 A building without stuff deforms from the twilight zone down. To rate it like a stuff instead:
 
 ```xml
+<!-- ... -->
 <li Class="horizons.deepsea.Defs.PressureMaterialExtension" MayRequire="horizons.deepsea">
   <ratedAs>Plasteel</ratedAs>
 </li>
+<!-- ... -->
 ```
 
 ---
@@ -1150,6 +1263,7 @@ Items stored in this building do not deteriorate faster underwater. The building
 building of its cell (`building.isEdifice`, as shelves are).
 
 ```xml
+<!-- ... -->
 <ThingDef ParentName="BuildingBase">
   <defName>AF_SealedCrate</defName>
   <!-- ... -->
@@ -1157,6 +1271,7 @@ building of its cell (`building.isEdifice`, as shelves are).
     <li Class="horizons.deepsea.Defs.PreserveContentsUnderwaterExtension" MayRequire="horizons.deepsea" />
   </modExtensions>
 </ThingDef>
+<!-- ... -->
 ```
 
 ---
@@ -1168,6 +1283,7 @@ steel, plasteel, silver, gold, uranium, bioferrite, stone blocks, jade and obsid
 leather and wool leak. To decide it yourself, on the material or on the wall def:
 
 ```xml
+<!-- ... -->
 <ThingDef ParentName="ResourceBase">
   <defName>AF_AbyssalAlloy</defName>
   <!-- ... -->
@@ -1177,6 +1293,7 @@ leather and wool leak. To decide it yourself, on the material or on the wall def
     </li>
   </modExtensions>
 </ThingDef>
+<!-- ... -->
 ```
 
 | `watertight` | Means |
@@ -1206,6 +1323,7 @@ Ranged weapons, grenades and turret guns cannot be used underwater unless allowe
 always be used. On the weapon itself:
 
 ```xml
+<!-- ... -->
 <ThingDef ParentName="BaseHumanMakeableGun">
   <defName>AF_HarpoonGun</defName>
   <!-- ... -->
@@ -1215,17 +1333,20 @@ always be used. On the weapon itself:
     </li>
   </modExtensions>
 </ThingDef>
+<!-- ... -->
 ```
 
 Or in a list (the type is `HDS_BasicAllowedWeaponsDef`):
 
 ```xml
+<!-- ... -->
 <HDS_BasicAllowedWeaponsDef>
   <defName>AF_UnderwaterWeapons</defName>
   <allowedWeapons>
     <li>AF_HarpoonGun</li>
   </allowedWeapons>
 </HDS_BasicAllowedWeaponsDef>
+<!-- ... -->
 ```
 
 - The extension takes precedence over every list; `false` bans a weapon that a list allows.
@@ -1242,6 +1363,7 @@ HDS disables an ability underwater when its verb has `useableInVacuum` `false`, 
 condition that HDS blocks underwater. To force it on (`true`) or off (`false`):
 
 ```xml
+<!-- ... -->
 <AbilityDef>
   <defName>AF_PressureBurst</defName>
   <!-- ... -->
@@ -1251,6 +1373,7 @@ condition that HDS blocks underwater. To force it on (`true`) or off (`false`):
     </li>
   </modExtensions>
 </AbilityDef>
+<!-- ... -->
 ```
 
 For an ability granted by apparel, put it on the apparel `ThingDef`.
@@ -1265,6 +1388,7 @@ Pure vanilla: a faction gets sea-floor bases when its `layerWhitelist` names the
 visits underwater colonies when its `arrivalLayerWhitelist` does.
 
 ```xml
+<!-- ... -->
 <FactionDef>
   <defName>AF_ReaverFaction</defName>
   <!-- ... -->
@@ -1277,6 +1401,7 @@ visits underwater colonies when its `arrivalLayerWhitelist` does.
   </arrivalLayerWhitelist>
   <settlementGenerationWeight>1</settlementGenerationWeight>
 </FactionDef>
+<!-- ... -->
 ```
 
 - Leave out `Surface` for a faction that lives only on the sea floor. Do not set
@@ -1295,6 +1420,7 @@ Add your faction to HDS's raid def. HDS reads only the first `HDS_UnderwaterRaid
 its own, so do not ship a second one:
 
 ```xml
+<!-- ... -->
 <Operation Class="PatchOperationAdd">
   <xpath>Defs/HDS_UnderwaterRaidDef[defName="HDS_UnderwaterRaid_Default"]/factions</xpath>
   <value>
@@ -1305,6 +1431,7 @@ its own, so do not ship a second one:
     </li>
   </value>
 </Operation>
+<!-- ... -->
 ```
 
 | Field | Type | Default | Meaning |
@@ -1328,6 +1455,7 @@ On underwater maps the categories `ThreatBig`, `ThreatSmall`, `Misc`, `OrbitalVi
 `layerWhitelist` names the ocean layer:
 
 ```xml
+<!-- ... -->
 <IncidentDef>
   <defName>AF_SubmarineAssault</defName>
   <!-- ... -->
@@ -1335,11 +1463,13 @@ On underwater maps the categories `ThreatBig`, `ThreatSmall`, `Misc`, `OrbitalVi
     <li>HDS_Layer_Ocean</li>
   </layerWhitelist>
 </IncidentDef>
+<!-- ... -->
 ```
 
 Another mod's incident, or one limited by depth, goes in a list:
 
 ```xml
+<!-- ... -->
 <HDS_AllowedIncidentsDef>
   <defName>AF_UnderwaterIncidents</defName>
   <allowedIncidents>
@@ -1351,6 +1481,7 @@ Another mod's incident, or one limited by depth, goes in a list:
     </li>
   </allowedIncidents>
 </HDS_AllowedIncidentsDef>
+<!-- ... -->
 ```
 
 | Entry field | Type | Default | Meaning |
@@ -1373,6 +1504,7 @@ landmark, builds the cone. An eruption of your own fires only where `ventDef` st
 `volcanicTerrains`. Allow it like any incident (above).
 
 ```xml
+<!-- ... -->
 <IncidentDef>
   <defName>AF_SmokerBurst</defName>
   <!-- ... -->
@@ -1385,6 +1517,7 @@ landmark, builds the cone. An eruption of your own fires only where `ventDef` st
     </li>
   </modExtensions>
 </IncidentDef>
+<!-- ... -->
 ```
 
 | Field | Type | Default | Meaning |
@@ -1401,12 +1534,14 @@ landmark, builds the cone. An eruption of your own fires only where `ventDef` st
 All skyfallers except drop pods are blocked on underwater maps.
 
 ```xml
+<!-- ... -->
 <HDS_SkyfallerWhitelistDef>
   <defName>AF_AllowedSkyfallers</defName>
   <allowedSkyfallers>
     <li>AF_TorpedoIncoming</li>
   </allowedSkyfallers>
 </HDS_SkyfallerWhitelistDef>
+<!-- ... -->
 ```
 
 ---
@@ -1417,6 +1552,7 @@ A sea-floor event that gives a mood thought, starts a game condition, spawns paw
 resources, with an optional bad variant. Allow the incident like any [incident](#incidents).
 
 ```xml
+<!-- ... -->
 <HDS_UnderwaterEventDef>
   <defName>AF_Event_PlanktonSurge</defName>
   <thought>AF_Thought_PlanktonSurge</thought>
@@ -1435,6 +1571,7 @@ resources, with an optional bad variant. Allow the incident like any [incident](
     </li>
   </modExtensions>
 </IncidentDef>
+<!-- ... -->
 ```
 
 | Worker (`horizons.deepsea.Events`) | Does | Also needs |
@@ -1474,6 +1611,7 @@ Underwater weather needs a whitelist entry and an `HDS_WeatherEffectExtension` w
 `commonalityByDepth` curve and an `overlay`.
 
 ```xml
+<!-- ... -->
 <HDS_WeatherWhitelistDef>
   <defName>AF_AllowedWeather</defName>
   <allowedWeathers>
@@ -1500,6 +1638,7 @@ Underwater weather needs a whitelist entry and an `HDS_WeatherEffectExtension` w
     </li>
   </modExtensions>
 </WeatherDef>
+<!-- ... -->
 ```
 
 | Without | Result |
@@ -1517,6 +1656,11 @@ Underwater weather needs a whitelist entry and an `HDS_WeatherEffectExtension` w
 | `currentStrength` | `float` | `0.25` | how much the water sways plants |
 | `overlay` | block | - | `materialPath`, `color`, `opacity`, `panDirection`, `panSpeed`, `panDirection2`, `panSpeed2` |
 
+`commonalityByDepth` points are `(depth in m, weight)`; between two points the weight is
+interpolated. The weight competes with the other underwater weathers of the map. `materialPath` is a
+vanilla weather material such as `Weather/FogOverlayWorld`, `Weather/SnowOverlayWorld` or
+`Weather/RainOverlayWorld`.
+
 Do not force weather with `GameCondition.ForcedWeather()`: it blocks every other weather while it
 runs.
 
@@ -1528,6 +1672,7 @@ Every game condition also runs on underwater maps by default. To block it on eve
 add `HDS_Layer_Ocean` to the condition's vanilla `layerBlacklist`. To block it only from a depth down:
 
 ```xml
+<!-- ... -->
 <HDS_OceanConditionGateDef>
   <defName>AF_OceanConditionGate</defName>
   <depthLimitedConditions>
@@ -1537,6 +1682,7 @@ add `HDS_Layer_Ocean` to the condition's vanilla `layerBlacklist`. To block it o
     </li>
   </depthLimitedConditions>
 </HDS_OceanConditionGateDef>
+<!-- ... -->
 ```
 
 The condition runs on maps shallower than `maxDepthMeters` and is blocked at that depth and deeper.
@@ -1549,6 +1695,7 @@ The condition runs on maps shallower than `maxDepthMeters` and is blocked at tha
 Rituals may start underwater. To keep yours off the sea floor:
 
 ```xml
+<!-- ... -->
 <RitualPatternDef>
   <defName>AF_SkyWatch</defName>
   <!-- ... -->
@@ -1556,18 +1703,21 @@ Rituals may start underwater. To keep yours off the sea floor:
     <li MayRequire="horizons.deepsea">HDS_Layer_Ocean</li>
   </layerBlacklist>
 </RitualPatternDef>
+<!-- ... -->
 ```
 
 To block only one outcome effect (`RitualAttachableOutcomeEffectDef`) underwater, such as a herd
 arriving:
 
 ```xml
+<!-- ... -->
 <HDS_RitualOutcomeWhitelistDef>
   <defName>AF_RitualOutcomes</defName>
   <gatedOutcomes>
     <li>AF_HerdArrives</li>
   </gatedOutcomes>
 </HDS_RitualOutcomeWhitelistDef>
+<!-- ... -->
 ```
 
 Existing ideoligions pick up the change only when the ritual precept is regenerated.
@@ -1582,6 +1732,7 @@ For a quest whose pawns cannot reach an underwater colony. Without it the log sa
 `could not find a legal arrival mode` and nobody arrives.
 
 ```xml
+<!-- ... -->
 <QuestScriptDef>
   <defName>AF_BeggarsAtTheGate</defName>
   <!-- ... -->
@@ -1589,11 +1740,13 @@ For a quest whose pawns cannot reach an underwater colony. Without it the log sa
     <li MayRequire="horizons.deepsea">HDS_Layer_Ocean</li>
   </layerBlacklist>
 </QuestScriptDef>
+<!-- ... -->
 ```
 
 A vanilla or DLC quest gets the same by patch, as HDS does for Ideology's beggars:
 
 ```xml
+<!-- ... -->
 <Operation Class="PatchOperationAdd">
   <xpath>Defs/QuestScriptDef[defName="Beggars"]</xpath>
   <value>
@@ -1602,6 +1755,7 @@ A vanilla or DLC quest gets the same by patch, as HDS does for Ideology's beggar
     </layerBlacklist>
   </value>
 </Operation>
+<!-- ... -->
 ```
 
 Quests whose pawns arrive by drop pod or shuttle, and quests that take place on a site, work
@@ -1614,6 +1768,7 @@ underwater without this.
 Which site parts may appear on the sea floor, and how deep a quest may go:
 
 ```xml
+<!-- ... -->
 <HDS_OceanQuestSiteDef>
   <defName>AF_OceanQuestSites</defName>
   <allowedSiteParts>
@@ -1631,6 +1786,7 @@ Which site parts may appear on the sea floor, and how deep a quest may go:
   </questZoneLimits>
   <!-- ... -->
 </HDS_OceanQuestSiteDef>
+<!-- ... -->
 ```
 
 | Field | Meaning |
@@ -1781,7 +1937,7 @@ A method that gets `null` returns `false` or `0`.
 | weather allowed but never happens | no `commonalityByDepth` ([Weather](#weather)) |
 | plant missing from the sow menu | it needs water and no cell of the growing zone is flooded ([Which plants need water](#which-plants-need-water)), or its `wildBiomes` value for the zone is `0` |
 | plant dies in a sealed, dry room | it is a sea plant: listed only for depth zones, so it needs a flooded cell or a hydroponics basin |
-| plant is placed but never grows | too little light, or it turns leafless in the cold; the log names it ([Light and cold](#light-and-cold)) |
+| plant is placed but never grows | too little light (`growMinGlow`) or too cold (`minGrowthTemperature`) ([Light and cold](#light-and-cold)) |
 | a pocket map vanished | its source was an underwater map that HDS removed; HDS removes the pocket maps of a removed map first |
 
 ## Renamed fields
