@@ -56,8 +56,12 @@ content.
   "midnight, abyssal and hadal maps".
 - `toZone`, `minZone` and `maxZone` take the short name (`Abyssal`); fields named after a biome, such
   as `deepestZone` or `zones` of a mutator, take the defName (`HDS_Underwater_Abyssal`).
-- The stat only keeps things alive. What spawns in a zone is decided by `race.wildBiomes` /
-  `plant.wildBiomes` on your def, or by the zone's own `wildAnimals` / `wildPlants`.
+- **Animals and plants need both a biome entry and a depth rating.** The entry (`race.wildBiomes` /
+  `plant.wildBiomes` on your def, or the zone's own `wildAnimals` / `wildPlants`) says where it may
+  appear; the rating decides whether it spawns there and lives. Without a rating that covers the
+  map's depth it does not spawn at all.
+- The five zones are fixed in HDS's code. A deeper or an additional zone cannot be added by XML;
+  open an issue if your mod needs one.
 
 ---
 
@@ -75,6 +79,7 @@ names something from HDS. Without HDS, RimWorld then skips the entry:
     <!-- ... -->
     <HDS_SafeUnderwaterToMeters MayRequire="horizons.deepsea">4000</HDS_SafeUnderwaterToMeters>
   </statBases>
+  <!-- ... -->
 </ThingDef>
 <!-- ... -->
 ```
@@ -95,49 +100,18 @@ your mod:
 
 - `MayRequire` works on a def, a `<li>` or a stat entry, but **not on `<Operation>`**. A patch on an
   HDS def therefore belongs in the HDS-only folder.
-- `Class="..."` needs the full name, e.g. `horizons.deepsea.Defs.WatertightExtension`. A typo fails
-  silently.
-- A field of type `string` silently ignores a defName that does not exist. A typed field
-  (`ThingDef`, `FactionDef`, ...) logs a red error instead. Tables with a Type column mark which is
-  which.
+- `Class="..."` needs the full name, e.g. `horizons.deepsea.Defs.WatertightExtension`. A typo or a
+  short name logs a red `Could not find type named ...` at startup (vanilla).
+- A field of type `string` silently ignores a defName that does not exist. That is HDS's choice: it
+  looks the name up and skips it without a log line, so content from a mod that may be missing needs
+  no `MayRequire`, but a typo stays invisible. A typed field (`ThingDef`, `FactionDef`, ...) logs a red
+  error instead (vanilla's cross-reference check). Tables with a Type column mark which is which.
 - HDS whitelist defs of the same type (such as `HDS_SkyfallerWhitelistDef`) are merged: your entries
   add to HDS's. Exception: `HDS_UnderwaterRaidDef` ([Underwater raids](#underwater-raids)).
 - `IntRange` is written `3~6` (tilde). `ColorInt` uses 0 - 255, `Color` 0.0 - 1.0.
 - Old field names still load ([Renamed fields](#renamed-fields)).
 
-Examples use the fictional mod Abyssal Frontier (prefix `AF_`). Examples that patch other mods use
-two fictional mods too: Deepwater Fish (`nessie.deepwaterfish`, prefix `DWF_`) and HabTech
-(`orbital.habtech`, prefix `HT_`).
-
----
-
-## Patching content you do not own
-
-You need a patch only for another mod's defs, vanilla defs, or HDS defs. A patch on another mod's def
-needs that mod **and** HDS: wrap it in a sequence with the other mod's `MayRequire` on each `<li>`,
-and put it in the HDS-only folder.
-
-```xml
-<Patch>
-  <Operation Class="PatchOperationSequence">
-    <operations>
-      <li Class="PatchOperationAddModExtension" MayRequire="orbital.habtech">
-        <xpath>Defs/ThingDef[defName="HT_ObservationBuoy"]</xpath>
-        <value>
-          <li Class="horizons.deepsea.Defs.BuildingResistWaterExtension" />
-        </value>
-      </li>
-      <!-- ... -->
-    </operations>
-  </Operation>
-</Patch>
-```
-
-| To add | Operation |
-|---|---|
-| a mod extension | `PatchOperationAddModExtension` (creates `<modExtensions>` if missing) |
-| a stat or a list the def may not have | `PatchOperationConditional` ([example](#another-mods-apparel)) |
-| another mod's animal or plant to a depth zone | `PatchOperationAdd` on the zone's list ([example](#another-mods-animal)) |
+Examples use the fictional mod Abyssal Frontier (prefix `AF_`).
 
 ---
 
@@ -145,12 +119,12 @@ and put it in the HDS-only folder.
 
 | Topic | Recipes |
 |---|---|
-| [Animals](#animals) | [your animal on the sea floor](#your-animal-on-the-sea-floor) - [immune races](#races-immune-to-depth-hazards) - [fresh or salt water](#fresh-or-salt-water) - [how many](#how-many-animals-a-zone-holds) - [another mod's animal](#another-mods-animal) |
-| [Plants](#plants) | [your plant on the sea floor](#your-plant-on-the-sea-floor) - [which plants need water](#which-plants-need-water) - [sea crops](#sea-crops) - [growing in the deep](#light-and-cold) - [how many](#how-many-plants-a-zone-holds) - [what ships](#plants-hds-ships) - [C# lookups](#plant-lookups-from-c) - [another mod's plant](#another-mods-plant) |
-| [Colonists and gear](#colonists-and-gear) | [apparel](#apparel) - [vacuum gear](#vacuum-gear-and-your-own-air-system) - [suit and helmet set](#suit-and-helmet-as-a-set) - [diver light](#the-diver-light) - [genes](#genes) - [own depth hazard](#your-own-depth-hazard) - [diseases](#diseases) - [NPC dive gear](#dive-gear-for-npcs) - [scenarios](#a-sea-floor-scenario) - [another mod's apparel](#another-mods-apparel) |
+| [Animals](#animals) | [your animal on the sea floor](#your-animal-on-the-sea-floor) - [immune races](#races-immune-to-depth-hazards) - [fresh or salt water](#fresh-or-salt-water) - [how many](#how-many-animals-a-zone-holds) |
+| [Plants](#plants) | [your plant on the sea floor](#your-plant-on-the-sea-floor) - [which plants need water](#which-plants-need-water) - [sea crops](#sea-crops) - [growing in the deep](#light-and-cold) - [how many](#how-many-plants-a-zone-holds) - [what ships](#plants-hds-ships) - [C# lookups](#plant-lookups-from-c) |
+| [Colonists and gear](#colonists-and-gear) | [apparel](#apparel) - [vacuum gear](#vacuum-gear-and-your-own-air-system) - [suit and helmet set](#suit-and-helmet-as-a-set) - [diver light](#the-diver-light) - [genes](#genes) - [own depth hazard](#your-own-depth-hazard) - [diseases](#diseases) - [NPC dive gear](#dive-gear-for-npcs) - [scenarios](#a-sea-floor-scenario) |
 | [Terrain, rock and ore](#terrain-rock-and-ore) | [terrain](#terrain) - [rock and ore](#rock-and-ore) - [an ore that wakes the Eyemother](#an-ore-that-wakes-the-eyemother) |
 | [Map features](#map-features) | [where a gen step runs](#where-a-gen-step-runs) - [seabed shapes](#seabed-shapes) - [thing clusters](#thing-clusters-on-a-map) - [landmarks on the globe](#landmarks-on-the-world-map) - [loot](#loot-in-sealed-vaults) - [your own biome](#your-own-biome) |
-| [Buildings](#buildings) | [outdoors and power](#buildings-outdoors) - [dry storage](#storage-that-keeps-its-contents-dry) - [watertight walls](#watertight-walls-and-materials) - [another mod's building](#another-mods-building) |
+| [Buildings](#buildings) | [outdoors and power](#buildings-outdoors) - [dry storage](#storage-that-keeps-its-contents-dry) - [watertight walls](#watertight-walls-and-materials) |
 | [Weapons and abilities](#weapons-and-abilities) | [weapons](#weapons) - [abilities](#abilities) |
 | [Factions and raids](#factions-and-raids) | [bases on the sea floor](#bases-on-the-sea-floor) - [raids](#underwater-raids) |
 | [Incidents, events and weather](#incidents-events-and-weather) | [incidents](#incidents) - [skyfallers](#skyfallers) - [your own event](#your-own-ambient-event) - [weather](#weather) - [game conditions](#game-conditions) - [rituals](#rituals) |
@@ -165,11 +139,22 @@ and put it in the HDS-only folder.
 
 Three things on the race `ThingDef`: the zones it spawns in, how deep it survives, and that it swims.
 
+> **`wildBiomes` alone is not enough.** Without a depth rating that covers the map's depth, HDS does
+> not spawn the animal, and one brought there suffocates. Plants follow the same rule
+> ([Your plant on the sea floor](#your-plant-on-the-sea-floor)).
+
+The rating is the same stat as on [apparel](#apparel), `HDS_SafeUnderwaterToMeters` in meters, here in
+`statBases`:
+
 ```xml
 <!-- ... -->
 <ThingDef ParentName="AnimalThingBase">
   <defName>AF_LanternFish</defName>
   <!-- ... -->
+  <statBases>
+    <!-- ... -->
+    <HDS_SafeUnderwaterToMeters MayRequire="horizons.deepsea">4000</HDS_SafeUnderwaterToMeters>
+  </statBases>
   <race>
     <!-- ... -->
     <waterCellCost>1</waterCellCost>
@@ -178,26 +163,36 @@ Three things on the race `ThingDef`: the zones it spawns in, how deep it survive
       <HDS_Underwater_Midnight MayRequire="horizons.deepsea">1.0</HDS_Underwater_Midnight>
     </wildBiomes>
   </race>
-  <modExtensions>
-    <li Class="horizons.deepsea.Defs.SafeUnderwaterExtension" MayRequire="horizons.deepsea">
-      <toZone>Midnight</toZone>
-    </li>
-  </modExtensions>
 </ThingDef>
 <!-- ... -->
 ```
 
 | Field | Meaning |
 |---|---|
+| `HDS_SafeUnderwaterToMeters` | meters: the animal lives on every map down to this depth. `4000` covers the whole midnight zone and all shallower ones ([zone table](#zones-and-the-stat)); `700` only twilight maps no deeper than 700 m |
 | `wildBiomes` | vanilla: one element per zone, named after the zone's defName. The value is the commonality: the animal's weight against the zone's other animals. HDS's own animals use 0.5 to 2.0 |
-| `toZone` | the deepest zone it survives in (`Sunlight`, `Twilight`, `Midnight`, `Abyssal`, `Hadal`); it also survives every shallower zone |
 | `waterCellCost` | vanilla path cost of a water cell: `1` swims freely, `10` wades. Left out, water costs like any other terrain |
 
-- Without a depth rating, HDS never spawns the animal wild on a sea-floor map, and one brought there
-  suffocates.
-- For an animal that lives only in part of a zone, give meters instead of a zone:
-  `<HDS_SafeUnderwaterToMeters MayRequire="horizons.deepsea">700</HDS_SafeUnderwaterToMeters>` in
-  `statBases`.
+**Optional: name the zone instead of meters.** `toZone` means "down to the bottom of this zone".
+
+```xml
+<!-- ... -->
+<modExtensions>
+  <li Class="horizons.deepsea.Defs.SafeUnderwaterExtension" MayRequire="horizons.deepsea">
+    <toZone>Midnight</toZone>
+  </li>
+</modExtensions>
+<!-- ... -->
+```
+
+- `toZone` is one of `Sunlight`, `Twilight`, `Midnight`, `Abyssal`, `Hadal`. One zone is enough: it
+  covers every shallower zone too.
+- **Meters beat `toZone`.** When `statBases` holds the stat (also inherited from a parent), `toZone`
+  is ignored. So a child of a zone-rated parent becomes shallower with a number.
+- **Several `toZone`: the last one counts.** A child def's entry comes after its parent's, so the
+  child overrides. Two `<toZone>` inside one `<li>` are a red error
+  (vanilla).
+
 - Do not list the same animal in `wildBiomes` **and** in the zone's `wildAnimals`: vanilla throws an
   error for an animal listed twice for one biome.
 - HDS's events send predators (`race.predator` `true`) as predator attacks and the others as fish
@@ -278,55 +273,28 @@ vanilla gives an animal of the same size:
 
 ---
 
-## Another mod's animal
-
-Its def is not yours, so it needs two patches in the HDS-only folder. The depth rating:
-
-```xml
-<!-- ... -->
-<Operation Class="PatchOperationSequence">
-  <operations>
-    <li Class="PatchOperationAddModExtension" MayRequire="nessie.deepwaterfish">
-      <xpath>Defs/ThingDef[defName="DWF_Hatchetfish"]</xpath>
-      <value>
-        <li Class="horizons.deepsea.Defs.SafeUnderwaterExtension">
-          <toZone>Hadal</toZone>
-        </li>
-      </value>
-    </li>
-  </operations>
-</Operation>
-<!-- ... -->
-```
-
-The spawn entry goes onto the HDS zone, with the other mod's `MayRequire` on the entry. The zone
-lists use vanilla's short form `<DefName>commonality</DefName>`; an entry written as `<li>` breaks
-loading of the whole zone def.
-
-```xml
-<!-- ... -->
-<Operation Class="PatchOperationAdd">
-  <xpath>Defs/BiomeDef[defName="HDS_Underwater_Twilight"]/wildAnimals</xpath>
-  <value>
-    <DWF_Hatchetfish MayRequire="nessie.deepwaterfish">1.1</DWF_Hatchetfish>
-  </value>
-</Operation>
-<!-- ... -->
-```
-
----
-
 # Plants
 
 ## Your plant on the sea floor
 
-Name the zones in the plant's `wildBiomes`, like any vanilla biome:
+The same two things as for an animal: the zones it spawns in, and how deep it survives.
+
+> **`wildBiomes` alone is not enough.** Without a depth rating that covers the map's depth, HDS does
+> not spawn the plant, and one sown or placed in a flooded cell dies within about a day. Animals
+> follow the same rule ([Your animal on the sea floor](#your-animal-on-the-sea-floor)).
+
+The rating is the same stat as on [apparel](#apparel) and animals, `HDS_SafeUnderwaterToMeters` in
+meters in `statBases`:
 
 ```xml
 <!-- ... -->
 <ThingDef ParentName="PlantBase">
   <defName>AF_SeaFan</defName>
   <!-- ... -->
+  <statBases>
+    <!-- ... -->
+    <HDS_SafeUnderwaterToMeters MayRequire="horizons.deepsea">1000</HDS_SafeUnderwaterToMeters>
+  </statBases>
   <plant>
     <!-- ... -->
     <growMinGlow>0</growMinGlow>
@@ -341,11 +309,26 @@ Name the zones in the plant's `wildBiomes`, like any vanilla biome:
 
 | Field | Meaning |
 |---|---|
+| `HDS_SafeUnderwaterToMeters` | meters: the plant lives in flooded cells on every map down to this depth. `1000` covers the whole twilight zone and the sunlight zone ([zone table](#zones-and-the-stat)) |
 | `wildBiomes` | one element per zone; the value is the commonality, the plant's weight against the zone's other plants. HDS's own plants use 0.1 to 2.5 |
 | `growMinGlow` | vanilla, 0 to 1, default 0.51: below this light the plant does not grow. The midnight zone and deeper need `0` ([Light and cold](#light-and-cold)) |
 
+**Optional: name the zone instead of meters**, with the same rules as for an
+[animal](#your-animal-on-the-sea-floor) (meters beat `toZone`, the last `toZone` counts):
+
+```xml
+<!-- ... -->
+<modExtensions>
+  <li Class="horizons.deepsea.Defs.SafeUnderwaterExtension" MayRequire="horizons.deepsea">
+    <toZone>Twilight</toZone>
+  </li>
+</modExtensions>
+<!-- ... -->
+```
+
 *Listed for a zone* means: the zone is in the plant's `wildBiomes`, or the plant is in the zone's
-`wildPlants`. A plant listed for a zone survives flooded cells of that zone without a depth rating.
+`wildPlants`. Being listed decides where it spawns and whether it needs water
+([Which plants need water](#which-plants-need-water)); it never protects the plant.
 
 ---
 
@@ -356,26 +339,30 @@ plant:
 
 | Your plant is | Write | Result |
 |---|---|---|
-| a sea plant (kelp, coral) | only depth zones in `wildBiomes` | spawns wild in those zones. Lives **only** in flooded cells and hydroponics basins; in a dry cell it stops growing and dies within about a day |
+| a sea plant (kelp, coral) | only depth zones in `wildBiomes`, plus a depth rating | spawns wild in those zones. Lives **only** in flooded cells and hydroponics basins; in a dry cell it stops growing and dies within about a day |
 | a sea crop | the same, plus `sowTags` `Ground` ([Sea crops](#sea-crops)) | the player sows it in flooded cells or hydroponics basins |
-| a land plant that also grows on the sea floor | depth zones **and** land biomes in `wildBiomes` | spawns wild on land maps and on the listed zones' maps; grows in dry and in flooded cells |
-| a land plant that should survive when its room floods | no depth zone; a depth rating in `statBases` | survives flooded cells on maps down to that depth. HDS never spawns it wild on sea-floor maps, and it cannot be sown in flooded cells |
+| a land plant that also grows on the sea floor | depth zones **and** land biomes in `wildBiomes`, plus a depth rating | spawns wild on land maps and on the listed zones' maps; grows in dry and in flooded cells |
+| a land plant that should survive when its room floods | no depth zone; a depth rating | survives flooded cells on maps down to that depth. HDS never spawns it wild on sea-floor maps, and it cannot be sown in flooded cells |
 
-A plant that is not listed for the map's zone and has no depth rating that covers the map dies within
-about a day in a flooded cell. Special trees (`plant.treeCategory` `Super`) never die from this, but
-still need light to grow.
+Every row needs the depth rating: without one that covers the map, a plant dies within about a day
+in a flooded cell, listed or not. Special trees (`plant.treeCategory` `Super`) never die from this,
+but still need light to grow.
 
 ---
 
 ## Sea crops
 
-A sea crop is a plant with the `Ground` sow tag that is listed for a zone.
+A sea crop is a plant with the `Ground` sow tag that is listed for a zone and has a depth rating.
 
 ```xml
 <!-- ... -->
 <ThingDef ParentName="PlantBase">
   <defName>AF_SeaLettuce</defName>
   <!-- ... -->
+  <statBases>
+    <!-- ... -->
+    <HDS_SafeUnderwaterToMeters MayRequire="horizons.deepsea">200</HDS_SafeUnderwaterToMeters>
+  </statBases>
   <plant>
     <!-- ... -->
     <sowTags>
@@ -390,6 +377,10 @@ A sea crop is a plant with the `Ground` sow tag that is listed for a zone.
 </ThingDef>
 <!-- ... -->
 ```
+
+The rating also decides where the crop can be sown: a crop rated 200 m cannot be sown in flooded
+cells of a twilight map, even if it is listed there. **Optional:** `toZone` `Sunlight` instead of the
+200 m, as for any [plant](#your-plant-on-the-sea-floor).
 
 | Field | Meaning |
 |---|---|
@@ -469,28 +460,6 @@ is internal to HDS and may change with any update; where the [HDS API](#c-api) h
 
 ---
 
-## Another mod's plant
-
-Add it to the **depth zone's** `wildPlants`, in the short form and with the other mod's `MayRequire`
-on the entry, like an [animal](#another-mods-animal):
-
-```xml
-<!-- ... -->
-<Operation Class="PatchOperationAdd">
-  <xpath>Defs/BiomeDef[defName="HDS_Underwater_Sunlight"]/wildPlants</xpath>
-  <value>
-    <DWF_GlowKelp MayRequire="nessie.deepwaterfish">1.0</DWF_GlowKelp>
-  </value>
-</Operation>
-<!-- ... -->
-```
-
-Do not add it to the `wildPlants` of another mod's biome that HDS also uses on the sea floor (such
-as the adopted Wayward Biomes biomes). HDS would then treat all plants of that biome as sea plants,
-and those not listed for a depth zone die on its flooded maps.
-
----
-
 # Colonists and gear
 
 A colonist's depth rating comes from apparel, genes and hediffs, and all of them add up. A race that
@@ -516,6 +485,8 @@ breathes water by nature is rated like an [animal](#your-animal-on-the-sea-floor
 | gene | `statOffsets` on the `GeneDef` ([Genes](#genes)) |
 | hediff, implant, surgery | `statOffsets` on the hediff stage |
 
+- Apparel, genes and hediffs only take meters; `toZone` is for a race (animal or humanlike) and for
+  plants. Worn pieces add up, and a zone cannot be added to a number.
 - There is no cap. HDS's modern kit: suit 700 + helmet 300 + tank 100 = 1100 m. The brass kit: suit
   200 + helmet 300 = 500 m.
 - For a kit meant for a whole zone, use the "With surge reserve" value from the
@@ -778,38 +749,6 @@ Open the "Select starting site" page on the ocean layer, with a random sunlight-
 - `context` `PlayerStarter` means the starting colonists, `chance` (0 to 1) how many of them get the
   kit, `gearSet` your `HDS_DiveGearSetDef`.
 - HDS's scenario `HDS_Scenario_OceanFloor` ("Sunken landing") is a complete example.
-
----
-
-## Another mod's apparel
-
-A stat needs a conditional, because a def that inherits `equippedStatOffsets` from its parent has no
-node of its own. Inside a sequence ([Patching](#patching-content-you-do-not-own)):
-
-```xml
-<!-- ... -->
-<li Class="PatchOperationConditional" MayRequire="nessie.deepwaterfish">
-  <xpath>Defs/ThingDef[defName="DWF_Rebreather"]/equippedStatOffsets</xpath>
-  <match Class="PatchOperationAdd">
-    <xpath>Defs/ThingDef[defName="DWF_Rebreather"]/equippedStatOffsets</xpath>
-    <value>
-      <HDS_SafeUnderwaterToMeters>300</HDS_SafeUnderwaterToMeters>
-    </value>
-  </match>
-  <nomatch Class="PatchOperationAdd">
-    <xpath>Defs/ThingDef[defName="DWF_Rebreather"]</xpath>
-    <value>
-      <equippedStatOffsets>
-        <HDS_SafeUnderwaterToMeters>300</HDS_SafeUnderwaterToMeters>
-      </equippedStatOffsets>
-    </value>
-  </nomatch>
-</li>
-<!-- ... -->
-```
-
-Write one conditional per def. A condition over several defs takes `match` as soon as one of them has
-the node, and skips the others.
 
 ---
 
@@ -1307,14 +1246,6 @@ A setting on the wall takes precedence over one on the material. Doors must also
 
 ---
 
-## Another mod's building
-
-The extension goes on by `PatchOperationAddModExtension` inside a sequence, as in
-[Patching](#patching-content-you-do-not-own). A complete file to copy is in HDS's mod folder:
-`Patches/HDS_Patch_WaterproofConduit.xml`.
-
----
-
 # Weapons and abilities
 
 ## Weapons
@@ -1409,8 +1340,6 @@ visits underwater colonies when its `arrivalLayerWhitelist` does.
 - The faction needs a leader (`fixedLeaderKinds` or a `factionLeader` kind), or comms and quests
   break.
 - A `Trader` group needs at least one `<carriers>` entry; HDS turns the pack animals into a submarine.
-- Another mod's faction: add the same lists with a `PatchOperationConditional` like
-  [apparel](#another-mods-apparel), inside a sequence.
 
 ---
 
@@ -1743,21 +1672,6 @@ For a quest whose pawns cannot reach an underwater colony. Without it the log sa
 <!-- ... -->
 ```
 
-A vanilla or DLC quest gets the same by patch, as HDS does for Ideology's beggars:
-
-```xml
-<!-- ... -->
-<Operation Class="PatchOperationAdd">
-  <xpath>Defs/QuestScriptDef[defName="Beggars"]</xpath>
-  <value>
-    <layerBlacklist>
-      <li>HDS_Layer_Ocean</li>
-    </layerBlacklist>
-  </value>
-</Operation>
-<!-- ... -->
-```
-
 Quests whose pawns arrive by drop pod or shuttle, and quests that take place on a site, work
 underwater without this.
 
@@ -1926,10 +1840,11 @@ A method that gets `null` returns `false` or `0`.
 | `X is not a Def type or could not be found` | wrong root node; usually `HDS_AllowedWeaponsDef` instead of `HDS_BasicAllowedWeaponsDef` |
 | `Could not find type named horizons.deepsea...` when HDS is not loaded | HDS content outside the HDS-only folder, or an entry without `MayRequire` ([Setup](#setup)) |
 | `Patch operation ... failed` when HDS is not loaded | `MayRequire` on an `<Operation>` does nothing; move the patch into the HDS-only folder |
-| an extension is ignored | `Class` needs the full name, e.g. `horizons.deepsea.Defs.WatertightExtension` |
+| `Could not find type named ... from node ...` with HDS loaded | a typo in `Class`, or a short name: write the full name, e.g. `horizons.deepsea.Defs.WatertightExtension` |
+| an entry in an HDS list has no effect, without any log line | a typo in a `string` defName field: HDS skips unknown names silently |
 | an error about a duplicate key while maps generate | the animal or disease is listed on its own def **and** in the zone's list; keep one |
-| animal never spawns | not listed for the zone, or its depth rating is below the map's depth |
-| animal dies on a map | it was brought (not spawned) to a map deeper than its depth rating |
+| animal never spawns | not listed for the zone (`wildBiomes` on the race, or the zone's `wildAnimals`) |
+| animal listed for the zone never spawns | it has no depth rating, or one below the map's depth ([Your animal on the sea floor](#your-animal-on-the-sea-floor)); the dev log names the first refused kind per map |
 | gear does not protect deep enough | the pieces add up to less than the map's depth; during a pressure surge, less than the "With surge reserve" value ([table](#zones-and-the-stat)) |
 | terrain never appears | its fertility band is rarely reached (values cluster around 0.5) |
 | biome behaves like the sunlight zone | no `BiomeUnderwaterExtension` ([Your own biome](#your-own-biome)) |
@@ -1937,6 +1852,7 @@ A method that gets `null` returns `false` or `0`.
 | weather allowed but never happens | no `commonalityByDepth` ([Weather](#weather)) |
 | plant missing from the sow menu | it needs water and no cell of the growing zone is flooded ([Which plants need water](#which-plants-need-water)), or its `wildBiomes` value for the zone is `0` |
 | plant dies in a sealed, dry room | it is a sea plant: listed only for depth zones, so it needs a flooded cell or a hydroponics basin |
+| plant listed for the zone never spawns, or dies in flooded cells | it has no depth rating, or one below the map's depth ([Your plant on the sea floor](#your-plant-on-the-sea-floor)) |
 | plant is placed but never grows | too little light (`growMinGlow`) or too cold (`minGrowthTemperature`) ([Light and cold](#light-and-cold)) |
 | a pocket map vanished | its source was an underwater map that HDS removed; HDS removes the pocket maps of a removed map first |
 
