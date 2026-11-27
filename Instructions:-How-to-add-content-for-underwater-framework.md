@@ -2,9 +2,9 @@
 
 ## What HDS is
 
-Horizons: Deepsea (HDS) puts a playable ocean under the RimWorld world map: its own planet layer
+Horizons: Deepsea (HDS) puts a playable ocean under the RimWorld planet surface: its own planet layer
 (`HDS_Layer_Ocean`) with five depth zones, underwater maps where rooms flood and drain, depth
-hazards, and dive progression from dive gear to oceanic elevators.
+hazards and dive progression from dive gear to oceanic elevators.
 
 Each depth zone is a vanilla `BiomeDef`. A single stat, `HDS_SafeUnderwaterToMeters`, protects
 humanlikes, animals and plants against drowning and water pressure. So most content needs only
@@ -25,10 +25,14 @@ content.
 
 | Term | Means |
 |---|---|
+| ocean layer | `HDS_Layer_Ocean`, the planet layer under the whole surface, made of depth-zone tiles and crust tiles. "Ocean" names the layer, not the water: lake and river maps lie on it too |
 | depth zone | one of the five HDS biomes in the table below |
-| sea-floor map | a map on a depth-zone tile; always salt water |
-| underwater map | a sea-floor map, or the map below a lake or river (fresh water) |
-| crust | `HDS_Ocean_Crust`, the rock below the sea floor, with cave maps of its own. Not a depth zone: never list it in `wildBiomes`, `zones` or zone limits |
+| depth-zone tile | an ocean-layer tile in a depth zone; `IsUnderwaterTile` |
+| underwater map | any map on a depth-zone tile; `IsUnderwaterMap`. Each one is exactly one of the three kinds below |
+| ocean map | an underwater map in salt water: below a sea or coast, or one HDS generates for an ocean-layer tile without a dive (faction base, quest site, caravan or gravship arrival, scenario start) |
+| lake map, river map | an underwater map below a lake or a river, in fresh water. Together: freshwater maps |
+| crust | `HDS_Ocean_Crust`, the rock tiles of the ocean layer, with cave maps of their own. A crust map is not an underwater map. Not a depth zone: never list it in `wildBiomes`, `zones` or zone limits |
+| sea floor, seabed, ocean floor | not terms of HDS; they survive only in fixed names such as `GenStep_Underwater_SeabedVegetation`, `HDS_Incident_SeabedTremor` or `HDS_Scenario_OceanFloor`. Such a name is not limited to ocean maps |
 | depth rating | the `HDS_SafeUnderwaterToMeters` value of a pawn, animal, plant or apparel piece, in meters |
 | flooded cell | a cell with water in it, i.e. one that is not in a sealed, drained room |
 | HDS-only folder | a folder of **your** mod that loads only when HDS is active ([Setup](#setup)) |
@@ -119,29 +123,29 @@ Examples use the fictional mod Abyssal Frontier (prefix `AF_`).
 
 | Topic | Recipes |
 |---|---|
-| [Animals](#animals) | [your animal on the sea floor](#your-animal-on-the-sea-floor) - [immune races](#races-immune-to-depth-hazards) - [fresh or salt water](#fresh-or-salt-water) - [how many](#how-many-animals-a-zone-holds) |
-| [Plants](#plants) | [your plant on the sea floor](#your-plant-on-the-sea-floor) - [which plants need water](#which-plants-need-water) - [sea crops](#sea-crops) - [growing in the deep](#light-and-cold) - [how many](#how-many-plants-a-zone-holds) - [what ships](#plants-hds-ships) - [C# lookups](#plant-lookups-from-c) |
-| [Colonists and gear](#colonists-and-gear) | [apparel](#apparel) - [vacuum gear](#vacuum-gear-and-your-own-air-system) - [suit and helmet set](#suit-and-helmet-as-a-set) - [diver light](#the-diver-light) - [genes](#genes) - [own depth hazard](#your-own-depth-hazard) - [diseases](#diseases) - [NPC dive gear](#dive-gear-for-npcs) - [scenarios](#a-sea-floor-scenario) |
-| [Terrain, rock and ore](#terrain-rock-and-ore) | [terrain](#terrain) - [rock and ore](#rock-and-ore) - [an ore that wakes the Eyemother](#an-ore-that-wakes-the-eyemother) |
-| [Map features](#map-features) | [where a gen step runs](#where-a-gen-step-runs) - [seabed shapes](#seabed-shapes) - [thing clusters](#thing-clusters-on-a-map) - [landmarks on the globe](#landmarks-on-the-world-map) - [loot](#loot-in-sealed-vaults) - [your own biome](#your-own-biome) |
+| [Animals](#animals) | [your animal underwater](#your-animal-underwater) - [immune races](#races-immune-to-depth-hazards) - [fresh or salt water](#fresh-or-salt-water) - [how many](#how-many-animals-a-zone-holds) |
+| [Plants](#plants) | [your plant underwater](#your-plant-underwater) - [which plants need water](#which-plants-need-water) - [sea crops](#sea-crops) - [growing in the deep](#light-and-cold) - [how many](#how-many-plants-a-zone-holds) - [what ships](#plants-hds-ships) - [C# lookups](#plant-lookups-from-c) |
+| [Colonists and gear](#colonists-and-gear) | [apparel](#apparel) - [vacuum gear](#vacuum-gear-and-your-own-air-system) - [suit and helmet set](#suit-and-helmet-as-a-set) - [diver light](#the-diver-light) - [genes](#genes) - [own depth hazard](#your-own-depth-hazard) - [hediffs from pressure](#hediffs-from-pressure) - [diseases](#diseases) - [NPC dive gear](#dive-gear-for-npcs) - [scenarios](#a-scenario-that-starts-underwater) |
+| [Terrain, rock and ore](#terrain-rock-and-ore) | [terrain](#terrain) - [rock and ore](#rock-and-ore) |
+| [Map features](#map-features) | [where a gen step runs](#where-a-gen-step-runs) - [themed map types](#themed-map-types) - [thing clusters](#thing-clusters-on-a-map) - [landmarks on the globe](#landmarks-on-the-world-map) - [loot](#loot-in-sealed-vaults) - [your own biome](#your-own-biome) |
 | [Buildings](#buildings) | [outdoors and power](#buildings-outdoors) - [dry storage](#storage-that-keeps-its-contents-dry) - [watertight walls](#watertight-walls-and-materials) |
 | [Weapons and abilities](#weapons-and-abilities) | [weapons](#weapons) - [abilities](#abilities) |
-| [Factions and raids](#factions-and-raids) | [bases on the sea floor](#bases-on-the-sea-floor) - [raids](#underwater-raids) |
+| [Factions and raids](#factions-and-raids) | [bases on the ocean layer](#bases-on-the-ocean-layer) - [raids](#underwater-raids) |
 | [Incidents, events and weather](#incidents-events-and-weather) | [incidents](#incidents) - [skyfallers](#skyfallers) - [your own event](#your-own-ambient-event) - [weather](#weather) - [game conditions](#game-conditions) - [rituals](#rituals) |
-| [Quests](#quests) | [keep a quest off the sea floor](#keep-a-quest-off-the-sea-floor) - [sites](#quest-sites-on-the-sea-floor) - [chains and research](#quest-chains-and-research) |
+| [Quests](#quests) | [keep a quest off the ocean layer](#keep-a-quest-off-the-ocean-layer) - [sites](#quest-sites-on-the-ocean-layer) - [chains and research](#quest-chains-and-research) |
 | Reference | [C# API](#c-api) - [Troubleshooting](#troubleshooting) - [Renamed fields](#renamed-fields) |
 
 ---
 
 # Animals
 
-## Your animal on the sea floor
+## Your animal underwater
 
 Three things on the race `ThingDef`: the zones it spawns in, how deep it survives, and that it swims.
 
 > **`wildBiomes` alone is not enough.** Without a depth rating that covers the map's depth, HDS does
 > not spawn the animal, and one brought there suffocates. Plants follow the same rule
-> ([Your plant on the sea floor](#your-plant-on-the-sea-floor)).
+> ([Your plant underwater](#your-plant-underwater)).
 
 The rating is the same stat as on [apparel](#apparel), `HDS_SafeUnderwaterToMeters` in meters, here in
 `statBases`:
@@ -230,8 +234,8 @@ like insectoids or Anomaly entities, which need no oxygen and no rating.
 
 ## Fresh or salt water
 
-Restricts where an animal or plant spawns wild: only on the underwater maps of lakes and rivers, or
-only on sea-floor maps.
+Restricts where an animal or plant spawns wild: only on freshwater maps (lake and river maps), or
+only on ocean maps.
 
 ```xml
 <!-- ... -->
@@ -250,8 +254,8 @@ only on sea-floor maps.
 | `waterBodyType` | Spawns wild on |
 |---|---|
 | not set | both |
-| `Freshwater` | the maps below lakes and rivers |
-| `Saltwater` | sea-floor maps |
+| `Freshwater` | freshwater maps: lake and river maps |
+| `Saltwater` | ocean maps |
 
 It only affects wild spawning. Nothing takes damage in the wrong kind of water.
 
@@ -275,13 +279,13 @@ vanilla gives an animal of the same size:
 
 # Plants
 
-## Your plant on the sea floor
+## Your plant underwater
 
 The same two things as for an animal: the zones it spawns in, and how deep it survives.
 
 > **`wildBiomes` alone is not enough.** Without a depth rating that covers the map's depth, HDS does
 > not spawn the plant, and one sown or placed in a flooded cell dies within about a day. Animals
-> follow the same rule ([Your animal on the sea floor](#your-animal-on-the-sea-floor)).
+> follow the same rule ([Your animal underwater](#your-animal-underwater)).
 
 The rating is the same stat as on [apparel](#apparel) and animals, `HDS_SafeUnderwaterToMeters` in
 meters in `statBases`:
@@ -314,7 +318,7 @@ meters in `statBases`:
 | `growMinGlow` | vanilla, 0 to 1, default 0.51: below this light the plant does not grow. The midnight zone and deeper need `0` ([Light and cold](#light-and-cold)) |
 
 **Optional: name the zone instead of meters**, with the same rules as for an
-[animal](#your-animal-on-the-sea-floor) (meters beat `toZone`, the last `toZone` counts):
+[animal](#your-animal-underwater) (meters beat `toZone`, the last `toZone` counts):
 
 ```xml
 <!-- ... -->
@@ -341,8 +345,8 @@ plant:
 |---|---|---|
 | a sea plant (kelp, coral) | only depth zones in `wildBiomes`, plus a depth rating | spawns wild in those zones. Lives **only** in flooded cells and hydroponics basins; in a dry cell it stops growing and dies within about a day |
 | a sea crop | the same, plus `sowTags` `Ground` ([Sea crops](#sea-crops)) | the player sows it in flooded cells or hydroponics basins |
-| a land plant that also grows on the sea floor | depth zones **and** land biomes in `wildBiomes`, plus a depth rating | spawns wild on land maps and on the listed zones' maps; grows in dry and in flooded cells |
-| a land plant that should survive when its room floods | no depth zone; a depth rating | survives flooded cells on maps down to that depth. HDS never spawns it wild on sea-floor maps, and it cannot be sown in flooded cells |
+| a land plant that also grows underwater | depth zones **and** land biomes in `wildBiomes`, plus a depth rating | spawns wild on land maps and on the listed zones' maps; grows in dry and in flooded cells |
+| a land plant that should survive when its room floods | no depth zone; a depth rating | survives flooded cells on maps down to that depth. HDS never spawns it wild on underwater maps, and it cannot be sown in flooded cells |
 
 Every row needs the depth rating: without one that covers the map, a plant dies within about a day
 in a flooded cell, listed or not. Special trees (`plant.treeCategory` `Super`) never die from this,
@@ -380,13 +384,13 @@ A sea crop is a plant with the `Ground` sow tag that is listed for a zone and ha
 
 The rating also decides where the crop can be sown: a crop rated 200 m cannot be sown in flooded
 cells of a twilight map, even if it is listed there. **Optional:** `toZone` `Sunlight` instead of the
-200 m, as for any [plant](#your-plant-on-the-sea-floor).
+200 m, as for any [plant](#your-plant-underwater).
 
 | Field | Meaning |
 |---|---|
 | `sowTags` `Ground` | vanilla: the plant can be sown in a growing zone |
-| `fertilityMin` | vanilla, default 0.9: the lowest soil fertility it can be sown on. Sea-floor sand has 0.10, so stay below that |
-| `growMinGlow` | as for any [sea plant](#your-plant-on-the-sea-floor) |
+| `fertilityMin` | vanilla, default 0.9: the lowest soil fertility it can be sown on. Vanilla `Sand` on underwater maps has 0.10, so stay below that |
+| `growMinGlow` | as for any [sea plant](#your-plant-underwater) |
 | `wildBiomes` value | commonality in the wild. `0` hides the crop from that zone's sow menu; for a crop that is rare in the wild, use a small value instead |
 
 | Where the growing zone is | What the player can sow there |
@@ -428,7 +432,7 @@ How fast is the zone's `wildPlantRegrowDays`.
 
 Your entry adds a kind of plant, not more plants. The amount is the zone's `plantDensity` (share of
 cells): 0.07, 0.014, 0.0045, 0.0015 and 0.0022 from Sunlight to Hadal. A
-[seabed shape](#seabed-shapes) can change it on single maps with `plantDensityFactor`.
+[themed map type](#themed-map-types) can change it on single maps with `plantDensityFactor`.
 
 ---
 
@@ -463,7 +467,7 @@ is internal to HDS and may change with any update; where the [HDS API](#c-api) h
 # Colonists and gear
 
 A colonist's depth rating comes from apparel, genes and hediffs, and all of them add up. A race that
-breathes water by nature is rated like an [animal](#your-animal-on-the-sea-floor).
+breathes water by nature is rated like an [animal](#your-animal-underwater).
 
 ## Apparel
 
@@ -655,6 +659,77 @@ is shallower.
 - The comp with a negative `severityPerDay` is required (`-0.50` takes 0.5 severity off per day). It lets the hediff heal while the pawn is
   protected or above the cap; HDS has no recovery of its own.
 - `maxSeverityDepth` must be deeper than `depthThreshold`, or the hazard never builds up.
+- To start a hediff from high or falling pressure instead, see [hediffs from pressure](#hediffs-from-pressure).
+
+---
+
+## Hediffs from pressure
+
+Gives your `HediffDef` to a pawn while the pressure on it is high, or after it fell fast. This is a
+vanilla `HediffGiver`, so it reaches the races whose `hediffGiverSets` hold it. Adding it to
+`OrganicStandard` reaches every flesh race:
+
+```xml
+<!-- ... -->
+<Operation Class="PatchOperationFindMod">
+  <mods>
+    <li>Horizons: Deepsea</li>
+  </mods>
+  <match Class="PatchOperationAdd">
+    <xpath>Defs/HediffGiverSetDef[defName="OrganicStandard"]/hediffGivers</xpath>
+    <value>
+      <li Class="horizons.deepsea.Hazards.HediffGiver_Underwater">
+        <hediff>AF_Bends</hediff>
+        <minPressureDropMeters>300</minPressureDropMeters>
+        <pressureDropHours>6</pressureDropHours>
+        <mtbDays>0.5</mtbDays>
+        <sendLetter>true</sendLetter>
+      </li>
+      <li Class="horizons.deepsea.Hazards.HediffGiver_Underwater">
+        <hediff>AF_DepthNarcosis</hediff>
+        <minPressureMeters>2500</minPressureMeters>
+        <severityPerDay>0.40</severityPerDay>
+        <skipIfDepthRated>true</skipIfDepthRated>
+      </li>
+    </value>
+  </match>
+</Operation>
+<!-- ... -->
+```
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `minPressureMeters` | `float` | `0` (off) | the pressure on the pawn, in meters of water, is at least this |
+| `minPressureDropMeters` | `float` | `0` (off) | the pressure fell by at least this many meters within `pressureDropHours` |
+| `pressureDropHours` | `float` | `6` | the window for the drop, in in-game hours, at most 24 |
+| `mtbDays` | `float` | `0` (off) | random onset while the conditions hold, mean days between onsets, as `HediffGiver_Random` |
+| `severityPerDay` | `float` | `0` (off) | severity added per day while the conditions hold and the pawn has the hediff |
+| `skipIfDepthRated` | `bool` | `false` | a pawn whose max dive depth, genes or race make it safe at that pressure gets nothing |
+| `sendLetter` | `bool` | `false` | the vanilla health letter when the hediff starts |
+
+`hediff`, `partsToAffect`, `canAffectAnyLivePart`, `countToAffect` and the `allowOn...` filters work as
+on every vanilla `HediffGiver`; so does the gene filter `HediffGiversCanGive`.
+
+- **The pressure on a pawn** is the map depth, raised by a pressure surge. In a sealed room it
+  shrinks by the room's depth compensation, so a fully compensated habitat counts as 0. On land
+  and on a map without sea it is 0. A caravan on a depth-zone tile feels the depth of its zone.
+- **An ascent** lowers it evenly over the travel time, from the depth of the map left to the depth
+  of the map arrived at (0 at the surface). The travel time follows the tile's real depth within
+  its zone at 1500 m per day. A tile near the top of its zone rises in an hour or less, so the
+  whole difference falls almost at once. A tile near the bottom of its zone takes as long as
+  rising through the whole zone. A compensator switched on, or a step from an uncompensated room
+  into a compensated one, drops the pressure at once.
+- The drop is the highest pressure within the window minus the current pressure. Each hour's
+  highest value is kept, so the window ends on a whole hour and is up to one hour longer than set.
+- **Both conditions** set: both must hold. At least one of them, and at least one of `mtbDays` and
+  `severityPerDay`, must be above 0, otherwise the game reports a config error.
+- **Onset:** with `mtbDays`, the hediff starts at random. Without it, the hediff starts as soon as the
+  conditions hold. It starts at the hediff's `initialSeverity`, and `severityPerDay` raises it from then on.
+- **Recovery:** HDS never takes severity off. Give the hediff a `HediffCompProperties_SeverityPerDay`
+  with a negative value, or another way to heal.
+- `skipIfDepthRated` with a drop compares the pawn's max dive depth with the highest pressure in the
+  window, so a diver rated for the depth they came up from is spared.
+- The giver runs on vanilla's 60-tick health check of every pawn of those races, also in caravans.
 
 ---
 
@@ -716,7 +791,7 @@ A complete dive kit that raiders, visitors and site pawns are dressed in on unde
 
 ---
 
-## A sea-floor scenario
+## A scenario that starts underwater
 
 Start the colonists in a dive kit (a vanilla pawn modifier, so `context` and `chance` work):
 
@@ -745,7 +820,7 @@ Open the "Select starting site" page on the ocean layer, with a random sunlight-
   abyssal zone.
 - A vanilla `ScenPart_PlanetLayer` is not needed. If you have one, use
   `<layer>HDS_Layer_Ocean</layer>` with `<settingsDef>HDS_Ocean</settingsDef>`; any other settings
-  def breaks the match between sea-floor and surface tiles.
+  def breaks the match between ocean-layer and surface tiles.
 - `context` `PlayerStarter` means the starting colonists, `chance` (0 to 1) how many of them get the
   kit, `gearSet` your `HDS_DiveGearSetDef`.
 - HDS's scenario `HDS_Scenario_OceanFloor` ("Sunken landing") is a complete example.
@@ -847,30 +922,6 @@ about `rareChance` x 6 lumps per 10 000 cells. 0.1 is common, 0.03 scarce.
 
 ---
 
-## An ore that wakes the Eyemother
-
-Mining this ore in the abyssal zone or deeper can wake the Eyemother, the deep-sea boss:
-
-```xml
-<!-- ... -->
-<ThingDef ParentName="RockBase">
-  <defName>AF_MineableAbyssalite</defName>
-  <!-- ... -->
-  <modExtensions>
-    <li Class="horizons.deepsea.Defs.EyemotherDisturbanceExtension" MayRequire="horizons.deepsea">
-      <disturbance>1</disturbance>
-    </li>
-  </modExtensions>
-</ThingDef>
-<!-- ... -->
-```
-
-`disturbance` is the number of points added per cell a colonist mines. 20 points on one colony map
-wake her, once the cooldown from the mod settings has passed and she is not already on a map. HDS's
-darksteel ore carries `1`.
-
----
-
 # Map features
 
 ## Where a gen step runs
@@ -908,11 +959,11 @@ Many vanilla gen steps do nothing on a flooded map. Wrap them in `GenStep_HDS_Va
 | `minDepthMeters` / `maxDepthMeters` | `float` | no limit | runs only in this band ([fixed depth per zone](#zones-and-the-stat)) |
 | `pressureRatedStuff` | `bool` | `false` | swaps stuff that would break at this depth for the cheapest that holds |
 
-Vanilla's `AncientQuarry`, `AncientRuins` and `AbandonedColony*` mutators never reach the sea floor.
+Vanilla's `AncientQuarry`, `AncientRuins` and `AbandonedColony*` mutators never reach the ocean layer.
 
 ---
 
-## Seabed shapes
+## Themed map types
 
 A themed map type (kelp forest, urchin barren, wreck field) is a vanilla `TileMutatorDef`, plus an
 entry on HDS's mutator whitelist.
@@ -952,10 +1003,10 @@ entry on HDS's mutator whitelist.
 |---|---|
 | `order` | vanilla gen step order; lower runs first |
 | `keepFraction` | 0 to 1: share of the map's plants that stay (`0.2` removes 80 %) |
-| `chanceOnNonLandmarkTile` | 0 to 1: chance per sea-floor tile without a landmark |
+| `chanceOnNonLandmarkTile` | 0 to 1: chance per depth-zone tile without a landmark |
 | `biomeWhitelist` | the zones the mutator may appear in |
 | `extraGenSteps` | the gen steps it runs |
-| `allowedMutators` | your mutators that may appear on the sea floor |
+| `allowedMutators` | your mutators that may appear on the ocean layer |
 
 Useful vanilla mutator fields: `preventGenSteps`, `animalDensityFactor`, `plantDensityFactor`,
 `additionalWildPlants`. A mutator that a landmark requires needs no whitelist entry.
@@ -1007,7 +1058,7 @@ some maps of a zone. Patch onto the HDS zone:
 
 ## Landmarks on the world map
 
-An Odyssey `LandmarkDef` reaches the sea-floor globe only through HDS's whitelist. Gate the landmark
+An Odyssey `LandmarkDef` reaches the ocean layer only through HDS's whitelist. Gate the landmark
 with `MayRequire="Ludeon.RimWorld.Odyssey"`; without Odyssey vanilla generates no landmarks.
 
 ```xml
@@ -1074,8 +1125,8 @@ Only worlds generated after your mod was added get it.
 
 ## Loot in sealed vaults
 
-Do not place openable loot (crates, safes) on open sea floor, where the player gets it without
-effort. Put it in a small sealed vault; hacking the door lets the sea in.
+Do not place openable loot (crates, safes) in the open on an underwater map, where the player gets it
+without effort. Put it in a small sealed vault; hacking the door lets the sea in.
 
 ```xml
 <!-- ... -->
@@ -1110,7 +1161,7 @@ Run the step from a mutator, a biome or a site ([Where a gen step runs](#where-a
 
 ## Your own biome
 
-Lets your surface biome continue on the sea floor below it.
+Lets your surface biome continue on the ocean layer below it.
 
 ```xml
 <!-- ... -->
@@ -1130,11 +1181,11 @@ Lets your surface biome continue on the sea floor below it.
 ```
 
 - The ocean layer lies under the whole planet. For each ocean-layer tile, HDS looks at the surface
-  tile above it: if that tile has your biome and the ocean tile lies in a listed zone, the ocean tile
-  gets your biome. Depth, hazards and light follow the **first** listed zone.
+  tile above it: if that tile has your biome and the ocean-layer tile lies in a listed zone, that
+  tile gets your biome. Depth, hazards and light follow the **first** listed zone.
 - A biome only under water, with no surface tiles, is not possible yet.
 
-On its sea-floor maps, HDS leaves out every animal of the biome that has no depth rating. Plants are
+On underwater maps of your biome, HDS leaves out every animal of the biome that has no depth rating. Plants are
 not filtered. To filter further, use a whitelist or a blacklist for animals and for plants (not both
 for the same one):
 
@@ -1151,7 +1202,7 @@ Complete examples are in HDS's mod folder: `Mods/ZWBLotusWilds/Patches/`.
 
 # Buildings
 
-Every building may be built on the sea floor. Water damages it afterwards: flooding, corrosion,
+Every building may be built on underwater maps. Water damages it afterwards: flooding, corrosion,
 pressure, and generators that produce nothing.
 
 ## Buildings outdoors
@@ -1313,9 +1364,9 @@ For an ability granted by apparel, put it on the apparel `ThingDef`.
 
 # Factions and raids
 
-## Bases on the sea floor
+## Bases on the ocean layer
 
-Pure vanilla: a faction gets sea-floor bases when its `layerWhitelist` names the ocean layer, and
+Pure vanilla: a faction gets bases on the ocean layer when its `layerWhitelist` names the ocean layer, and
 visits underwater colonies when its `arrivalLayerWhitelist` does.
 
 ```xml
@@ -1335,7 +1386,7 @@ visits underwater colonies when its `arrivalLayerWhitelist` does.
 <!-- ... -->
 ```
 
-- Leave out `Surface` for a faction that lives only on the sea floor. Do not set
+- Leave out `Surface` for a faction that lives only on the ocean layer. Do not set
   `settlementGenerationWeight` to `0`: that means no bases anywhere.
 - The faction needs a leader (`fixedLeaderKinds` or a `factionLeader` kind), or comms and quests
   break.
@@ -1369,7 +1420,7 @@ its own, so do not ship a second one:
 | `weight` | `float` | `1.0` | relative chance |
 | `minPawns` / `maxPawns` | `int` | `2` / `6` | floor and safety cap; the size itself comes from threat points, as in vanilla. Set the cap well above it |
 
-- The faction needs [sea-floor bases](#bases-on-the-sea-floor) and a `Combat` group in
+- The faction needs [bases on the ocean layer](#bases-on-the-ocean-layer) and a `Combat` group in
   `pawnGroupMakers`.
 - Raiders without their own protection get a [dive kit](#dive-gear-for-npcs).
 
@@ -1454,7 +1505,7 @@ landmark, builds the cone. An eruption of your own fires only where `ventDef` st
 | `newVentCountRange` | `IntRange` | `1~2` | vents opened per eruption |
 | `ventSearchRadius` | `int` | `8` | how far from an existing vent a new one may open |
 | `minVentSpacing` | `int` | `3` | free cells between vents |
-| `magnitudeFactor` | `float` | `1.4` | strength relative to a seabed tremor at this depth, capped at 1 |
+| `magnitudeFactor` | `float` | `1.4` | strength relative to `HDS_Incident_SeabedTremor` at this depth, capped at 1 |
 
 ---
 
@@ -1477,7 +1528,7 @@ All skyfallers except drop pods are blocked on underwater maps.
 
 ## Your own ambient event
 
-A sea-floor event that gives a mood thought, starts a game condition, spawns pawns or drops
+An event on underwater maps that gives a mood thought, starts a game condition, spawns pawns or drops
 resources, with an optional bad variant. Allow the incident like any [incident](#incidents).
 
 ```xml
@@ -1621,7 +1672,7 @@ The condition runs on maps shallower than `maxDepthMeters` and is blocked at tha
 
 ## Rituals
 
-Rituals may start underwater. To keep yours off the sea floor:
+Rituals may start underwater. To keep yours off the ocean layer (every underwater map and crust map):
 
 ```xml
 <!-- ... -->
@@ -1655,7 +1706,7 @@ Existing ideoligions pick up the change only when the ritual precept is regenera
 
 # Quests
 
-## Keep a quest off the sea floor
+## Keep a quest off the ocean layer
 
 For a quest whose pawns cannot reach an underwater colony. Without it the log says
 `could not find a legal arrival mode` and nobody arrives.
@@ -1677,9 +1728,9 @@ underwater without this.
 
 ---
 
-## Quest sites on the sea floor
+## Quest sites on the ocean layer
 
-Which site parts may appear on the sea floor, and how deep a quest may go:
+Which site parts may appear on the ocean layer, and how deep a quest may go:
 
 ```xml
 <!-- ... -->
@@ -1705,12 +1756,12 @@ Which site parts may appear on the sea floor, and how deep a quest may go:
 
 | Field | Meaning |
 |---|---|
-| `allowedSiteParts` | site parts allowed on the sea floor, optionally within `minZone` / `maxZone`. A part a quest picks by tag and that is not listed is dropped from a sea-floor site |
+| `allowedSiteParts` | site parts allowed on the ocean layer, optionally within `minZone` / `maxZone`. A part a quest picks by tag and that is not listed is dropped from an ocean-layer site |
 | `questZoneLimits` | the deepest zone a quest's site may be in. For a quest whose script names a fixed site part, this is the only depth gate |
 | `lumpZones` | `mineable` with `minZone` / `maxZone`: where the long-range mineral scanner may find that ore |
 
 - Humanlike site pawns get dive gear automatically; animals and mechanoids do not.
-- A part with `requiresFaction` needs a faction with [sea-floor bases](#bases-on-the-sea-floor).
+- A part with `requiresFaction` needs a faction with [bases on the ocean layer](#bases-on-the-ocean-layer).
 
 ---
 
@@ -1721,10 +1772,10 @@ HDS's quest chains are complete examples, in HDS's mod folder:
 
 | Quest node (`horizons.deepsea.Events`) | Fields | Does |
 |---|---|---|
-| `QuestNode_HDS_GetOceanSiteTile` | `storeAs`, `minZone`, `maxZone`, `distance` (tiles, `4~30`) | picks a sea-floor tile in the zone band that the player can reach |
+| `QuestNode_HDS_GetOceanSiteTile` | `storeAs`, `minZone`, `maxZone`, `distance` (tiles, `4~30`) | picks a depth-zone tile in the zone band that the player can reach |
 | `QuestNode_HDS_RequireQuestSucceeded` | `questDef` | runs only after that quest succeeded |
 | `QuestNode_HDS_RequireStudied` | `thingDef`, `studied` | runs only while the item's study state matches |
-| `QuestNode_HDS_GetOceanFaction` | `storeAs`, `storeLeaderAs` | picks a friendly humanlike faction with a sea-floor base |
+| `QuestNode_HDS_GetOceanFaction` | `storeAs`, `storeLeaderAs` | picks a friendly humanlike faction with a base on the ocean layer |
 | `QuestNode_HDS_BreachDiveGear` | `pawn`, `inSignal` | destroys the pawn's helmet on the signal |
 | `QuestNode_HDS_AddFollowupQuest` | `inSignal`, `questDef`, `enemyFaction` | starts the follow-up quest on the signal |
 
@@ -1792,7 +1843,7 @@ A method that gets `null` returns `false` or `0`.
 | Maps and tiles | Call |
 |---|---|
 | is the map underwater? | `IsUnderwaterMap(map)` |
-| is the tile a sea-floor tile (a depth zone, not crust)? | `IsUnderwaterTile(tile)` |
+| is the tile a depth-zone tile (not crust), the tile under every underwater map? | `IsUnderwaterTile(tile)` |
 | is it a crust tile? | `IsOceanCrustTile(tile)` |
 | is it on the ocean layer at all? | `IsOceanLayerTile(tile)` |
 | water depth over the tile, in meters | `DepthMetersAtTile(tile)` |
@@ -1844,7 +1895,7 @@ A method that gets `null` returns `false` or `0`.
 | an entry in an HDS list has no effect, without any log line | a typo in a `string` defName field: HDS skips unknown names silently |
 | an error about a duplicate key while maps generate | the animal or disease is listed on its own def **and** in the zone's list; keep one |
 | animal never spawns | not listed for the zone (`wildBiomes` on the race, or the zone's `wildAnimals`) |
-| animal listed for the zone never spawns | it has no depth rating, or one below the map's depth ([Your animal on the sea floor](#your-animal-on-the-sea-floor)); the dev log names the first refused kind per map |
+| animal listed for the zone never spawns | it has no depth rating, or one below the map's depth ([Your animal underwater](#your-animal-underwater)); the dev log names the first refused kind per map |
 | gear does not protect deep enough | the pieces add up to less than the map's depth; during a pressure surge, less than the "With surge reserve" value ([table](#zones-and-the-stat)) |
 | terrain never appears | its fertility band is rarely reached (values cluster around 0.5) |
 | biome behaves like the sunlight zone | no `BiomeUnderwaterExtension` ([Your own biome](#your-own-biome)) |
@@ -1852,7 +1903,7 @@ A method that gets `null` returns `false` or `0`.
 | weather allowed but never happens | no `commonalityByDepth` ([Weather](#weather)) |
 | plant missing from the sow menu | it needs water and no cell of the growing zone is flooded ([Which plants need water](#which-plants-need-water)), or its `wildBiomes` value for the zone is `0` |
 | plant dies in a sealed, dry room | it is a sea plant: listed only for depth zones, so it needs a flooded cell or a hydroponics basin |
-| plant listed for the zone never spawns, or dies in flooded cells | it has no depth rating, or one below the map's depth ([Your plant on the sea floor](#your-plant-on-the-sea-floor)) |
+| plant listed for the zone never spawns, or dies in flooded cells | it has no depth rating, or one below the map's depth ([Your plant underwater](#your-plant-underwater)) |
 | plant is placed but never grows | too little light (`growMinGlow`) or too cold (`minGrowthTemperature`) ([Light and cold](#light-and-cold)) |
 | a pocket map vanished | its source was an underwater map that HDS removed; HDS removes the pocket maps of a removed map first |
 
